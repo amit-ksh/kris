@@ -1,0 +1,170 @@
+"""The real interface and bridge with Qt drawing off-screen: no window appears and your keyboard is never taken.
+
+    python -m tests.offscreen_ui [screenshot-folder]
+
+A pretend computer and a scripted model, so it uses no credit and touches nothing.
+"""
+import contextlib
+import json
+import os
+import pathlib
+import sys
+import tempfile
+import time
+
+work = pathlib.Path(tempfile.mkdtemp(prefix="kris-off-"))
+os.environ["KRIS_HOME"] = str(work / "data")
+os.environ["QT_QPA_PLATFORM"] = "offscreen"
+os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--disable-gpu --log-level=3")
+
+from PySide6.QtWidgets import QApplication
+
+from app import local, main
+from app.config import Settings
+from app.platforms.base import Element, Platform, Snapshot
+
+shots = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else work
+results = {}
+
+def check(name, ok, detail=""):
+    results[name] = bool(ok)
+    print(("PASS " if ok else "FAIL ") + name + (f"  [{detail}]" if detail else ""), flush=True)
+
+class Pretend(Platform):
+    def __init__(self):
+        self.did = []
+
+    def snapshot(self):
+        return Snapshot("Practice", [Element(1, "textbox", "Name", "", False, (230, 200, 400, 30), object()),
+                                     Element(2, "button", "Save", "", False, (230, 250, 120, 30), object())])
+
+    def thread(self):
+        return contextlib.nullcontext()
+
+    def window_title(self): return "Practice"
+    def window_rect(self): return (200, 150, 700, 450)
+    def bring_to_front(self): pass
+    def selected_text(self): return ""
+    def click(self, element): self.did.append(("click", element.name))
+    def type_text(self, element, text): self.did.append(("type", text))
+    def press_keys(self, keys): self.did.append(("keys", keys))
+    def open_app(self, name): self.did.append(("open", name))
+
+class Script:
+    def __init__(self, *steps, delay=0.3):
+        self.steps, self.asked, self.delay = list(steps), 0, delay
+
+    def chat(self, messages, tools):
+        self.asked += 1
+        time.sleep(self.delay)
+        name, args = self.steps.pop(0) if self.steps else ("finish", {"summary": "Done."})
+        return local.Local._call(name, args)
+
+    def plan(self, task, screen, rule=""):
+        self.planned = (task, screen)
+        return "1. Type the name in Name.\n2. Press Save."
+
+app = QApplication(sys.argv[:1])
+settings = Settings()
+settings.update({"speak": False, "signed_in": "key", "history": False})
+kris = main.build(app, settings)
+kris.sarvam_key = lambda: "test-key"
+kris.platform = Pretend()
+kris.window.show()
+events = []
+kris.internal.connect(lambda event: events.append(event))
+
+def pump(seconds):
+    end = time.time() + seconds
+    while time.time() < end:
+        app.processEvents()
+        time.sleep(0.01)
+
+def js(code):
+    box = []
+    kris.window.page().runJavaScript(code, 0, box.append)
+    end = time.time() + 5
+    while not box and time.time() < end:
+        app.processEvents()
+        time.sleep(0.01)
+    return box[0] if box else None
+
+def until(condition, limit=20):
+    end = time.time() + limit
+    while time.time() < end:
+        pump(0.05)
+        if condition():
+            return True
+    return False
+
+def done():
+    return next((e for e in events if e["type"] == "done"), None)
+
+def start(script, task, how="do"):
+    kris.provider = lambda: script
+    events.clear()
+    kris.platform.did.clear()
+    js("window.kris.show('home')")
+    pump(0.3)
+    js(f"document.querySelector('[data-how={how}]').click()")
+    js(f"window.kris.start({json.dumps(task)})")
+    return script
+
+check("interface loads", until(lambda: js("window.krisReady")))
+check("ask screen: both choices are there",
+      js("[...document.querySelectorAll('[data-how]')].map(b=>b.textContent).join()") == "Do it,Show me,Preview"
+      and js("document.querySelectorAll('[data-work]').length") == 3)
+pump(1.5)
+kris.window.grab().save(str(shots / "off_home.png"))
+js("document.querySelector('[data-how=preview]').click()")
+check("preview: the work modes step aside", js("document.getElementById('workgrp').hidden") is True)
+
+# Preview
+script = start(Script(), "fill the form and save", "preview")
+until(lambda: js("!!document.getElementById('doit')"))
+plan = js("document.getElementById('answer').innerText") or ""
+pump(1.5)
+kris.window.grab().save(str(shots / "off_preview.png"))
+check("preview: shows a plan and touches nothing", "Press Save" in plan and not kris.platform.did and script.asked == 0, plan[:40])
+kris.provider = lambda: Script(("get_screen", {}), ("click", {"element_id": 2}))
+events.clear()
+js("document.getElementById('doit').click()")
+until(done)
+check("preview: Do it then does the task", kris.platform.did == [("click", "Save")], str(kris.platform.did))
+
+# Local command
+script = start(Script(), "calculator kholo")
+until(done)
+check("local command: done without asking the model",
+      script.asked == 0 and kris.platform.did == [("open", "calculator")] and done()["summary"] == "Calculator khol diya.",
+      f"model asked {script.asked} times, {done() and done()['summary']}")
+
+# Screen effects
+start(Script(("get_screen", {}), ("click", {"element_id": 2}), delay=0.8), "press save for me")
+check("glow: on while Kris works", until(kris.aura.isVisible, 3))
+check("scan: lights up what was found", until(lambda: len(kris.scanner.found) == 2, 6), f"{len(kris.scanner.found)} found")
+until(done)
+check("glow: goes when the task ends", until(lambda: not kris.aura.isVisible(), 5))
+
+# Guide
+start(Script(("get_screen", {}), ("click", {"element_id": 2}), ("finish", {"summary": "You saved it."})), "save this", "guide")
+until(lambda: js("!document.getElementById('pillnext').hidden"))
+pump(0.8)
+says = js("document.getElementById('pilltext').innerText") or ""
+kris.window.grab().save(str(shots / "off_guide.png"))
+check("guide: says what to do and waits", "Click “Save”" in says and "your turn" in says and not done() and not kris.platform.did, says)
+check("guide: the pointer points and the lock stays", kris.pointer.isVisible() and kris.pointer.mood == "point" and kris.frame.held)
+js("document.getElementById('pillnext').click()")
+until(done)
+check("guide: Next moves on, and Kris itself clicked nothing", done() and done()["status"] == "done" and not kris.platform.did)
+
+# Glow switched off
+js("window.kris.show('home')")
+settings.update({"glow": False})
+until(lambda: not kris.aura.isVisible(), 5)       # let the last task's glow fade first
+start(Script(("get_screen", {}), delay=0.8), "look at this")
+check("glow: stays off when switched off", not until(kris.aura.isVisible, 1.5))
+until(done)
+
+print(f"\n{sum(results.values())}/{len(results)} passed")
+sys.exit(0 if all(results.values()) else 1)

@@ -192,7 +192,10 @@ a.link{color:var(--accent);cursor:pointer}a.link:hover{text-decoration:underline
 .modes button{border:0;background:none;color:var(--ink2);font:500 11.5px var(--font);padding:3px 10px;border-radius:99px;cursor:pointer;transition:background .18s,color .18s}
 .modes button:hover{background:var(--hover);color:var(--ink)}
 .modes button[aria-checked=true]{background:var(--field);color:var(--ink)}
-.modes span{margin-left:auto;font-size:11px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:8px}
+.modes button{white-space:nowrap;flex:none}
+.grp{display:flex;gap:2px;flex:none}.grp[hidden]{display:none}
+.grp+.grp{margin-left:6px;padding-left:8px;box-shadow:inset 1px 0 var(--hover)}
+#modehint{margin-left:auto;min-width:0;font-size:11px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:8px}
 
 /* selected text */
 .selection{display:flex;align-items:center;gap:8px;margin:6px 4px 0;padding:8px 8px 8px 12px;border-radius:12px;background:var(--card);box-shadow:0 0 0 .5px var(--line);animation:sheet .45s var(--spring)}
@@ -218,7 +221,7 @@ a.link{color:var(--accent);cursor:pointer}a.link:hover{text-decoration:underline
 #pill p.swap{animation:fade .2s var(--ease)}
 #pill .mark{width:19px;height:19px}
 .tool{width:28px;height:28px;flex:none;display:grid;place-items:center;border:0;border-radius:8px;background:rgba(255,255,255,.12);color:#fff;cursor:pointer;transition:background .15s}
-.tool:hover{background:rgba(255,255,255,.22)}.tool.stop{background:#ff453a}.tool.stop:hover{background:#ff5f55}
+.tool:hover{background:rgba(255,255,255,.22)}.tool[hidden]{display:none}.tool.next{background:#14a38c}.tool.next:hover{background:#19b89e}.tool.stop{background:#ff453a}.tool.stop:hover{background:#ff5f55}
 .tool svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .tool.stop svg{fill:currentColor;stroke:none}
 #pill .beats{display:none}

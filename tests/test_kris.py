@@ -3,12 +3,14 @@ import pathlib
 import tempfile
 import threading
 import time
+import types
 import unittest
 
 from pynput import keyboard
 
-from app import demo, feather, safety, translate, voice
+from app import demo, feather, local, safety, translate, voice
 from app.hotkeys import Chord
+from app import providers
 from app.agent import Agent
 from app.config import Settings
 from app.platforms.base import Element, Platform, Snapshot, tidy
@@ -350,7 +352,7 @@ class SelectedText(unittest.TestCase):
         self.assertEqual(result.count("</selection>"), 1)
 
 class FeatherMoods(unittest.TestCase):
-    MOODS = ("think", "read", "move", "type", "click", "keys", "open", "scroll", "files", "ask", "wait", "listen", "done", "fail")
+    MOODS = ("think", "read", "move", "type", "click", "keys", "open", "scroll", "files", "ask", "wait", "listen", "done", "fail", "point")
 
     def test_every_mood_moves_in_its_own_way_and_stays_sane(self):
         shapes = set()
@@ -368,6 +370,89 @@ class ReplyLanguage(unittest.TestCase):
                                ("mere downloads saaf karo", "Answer in Hinglish"),
                                ("கால்குலேட்டரைத் திற", "Answer in Tamil")):
             self.assertIn(expected, voice.reply_rule(task), task)
+
+class LocalCommands(unittest.TestCase):
+    def test_simple_commands_are_recognised_in_three_languages(self):
+        for task, expected in (("open calculator", ("open_app", {"name": "calculator"})), ("Open the Notepad app.", ("open_app", {"name": "Notepad"})),
+                               ("calculator kholo", ("open_app", {"name": "calculator"})), ("कैलकुलेटर खोलो", ("open_app", {"name": "calculator"})),
+                               ("scroll down", ("scroll", {"direction": "down"})), ("upar scroll karo", ("scroll", {"direction": "up"})),
+                               ("press ctrl + s", ("press_keys", {"keys": "ctrl+s"})), ("enter dabao", ("press_keys", {"keys": "enter"}))):
+            self.assertEqual(local.match(task)[:2], expected, task)
+
+    def test_anything_more_goes_to_the_model(self):
+        for task in ("open my downloads folder", "open gmail and send a mail to Priya", "Notepad kholo aur to-do list likho",
+                     "open the report", "open a new tab", "press the save button", "scroll down and click Save", "what can you open"):
+            self.assertIsNone(local.match(task), task)
+
+    def test_asking_to_be_shown(self):
+        self.assertTrue(local.wants_guide("show me how to make text bold"))
+        self.assertTrue(local.wants_guide("yeh kaise karte hain dikhao"))
+        self.assertFalse(local.wants_guide("mere downloads dikhao"))
+
+    def test_it_answers_without_the_model_and_hands_over_when_it_fails(self):
+        class Model:
+            asked = 0
+
+            def chat(self, messages, tools):
+                Model.asked += 1
+                return {"content": "from the model"}
+
+        quick = local.Local(local.match("calculator kholo"), Model())
+        self.assertEqual(quick.chat([], [])["tool_calls"][0]["function"]["name"], "open_app")
+        done = quick.chat([{"role": "tool", "content": "Done: Opening calculator."}], [])
+        self.assertIn("Calculator khol diya.", json.loads(done["tool_calls"][0]["function"]["arguments"])["summary"])
+        self.assertEqual(Model.asked, 0)
+        lost = local.Local(local.match("open zzzz"), Model())
+        lost.chat([], [])
+        self.assertEqual(lost.chat([{"role": "tool", "content": "Failed: I could not find an app called zzzz."}], [])["content"], "from the model")
+
+class PlainAnswers(unittest.TestCase):
+    def test_plans_and_explanations_use_the_answering_model_and_offer_no_tools(self):
+        sent = []
+
+        def post(url, **kwargs):
+            sent.append(kwargs["json"])
+            return types.SimpleNamespace(status_code=200, json=lambda: {"choices": [{"message": {"content": "1. Do it."}}]})
+
+        sarvam = providers.Provider("sarvam", key="k", post=post)
+        self.assertEqual(sarvam.plan("task", "screen"), "1. Do it.")
+        sarvam.ask("Explain", "text")
+        self.assertEqual({b["model"] for b in sent}, {providers.TEXT_MODEL})
+        self.assertFalse(any("tools" in b for b in sent))
+
+class GuideMode(unittest.TestCase):
+    def test_nothing_is_done_for_you_and_it_waits(self):
+        acted, events = [], []
+
+        class Watched(demo.DemoPlatform):
+            def open_app(self, name):
+                acted.append(name)
+
+            def press_keys(self, keys):
+                acted.append(keys)
+
+            def user_did(self, tool, args, element):
+                return tool == "open_app"                   # noticed by itself
+
+        def emit(event):
+            events.append(event)
+            if event["type"] == "guide" and event["text"].startswith("Press"):
+                agent.reply(event["id"], True)              # the Next button
+
+        calls = [local.Local._call("open_app", {"name": "calculator"}), local.Local._call("press_keys", {"keys": "ctrl+s"}),
+                 local.Local._call("finish", {"summary": "Done."})]
+
+        class Model:
+            local = True
+
+            def chat(self, messages, tools):
+                return calls.pop(0)
+
+        settings = {"provider": "sarvam", "ask_moves": True, "vision": False, "limits": {"steps": 6}}
+        agent = Agent(Model(), Watched(), None, settings, emit, guide=True)
+        status, summary, steps = agent.run("show me how")
+        self.assertEqual((status, acted, [s["state"] for s in steps]), ("done", [], ["done", "done"]))
+        self.assertEqual([e["text"] for e in events if e["type"] == "guide"], ["Open calculator", "Press ctrl+s"])
 
 class ProvidersAndLimits(unittest.TestCase):
     def test_custom_url_rules(self):

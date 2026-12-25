@@ -271,6 +271,40 @@ class Windows(Platform):
         under = user32.GetAncestor(user32.WindowFromPoint(wintypes.POINT(x + w // 2, y + h // 2)), 2)
         return bool(under) and (under == self.target or pid_of(under) == pid_of(self.target))
 
+    def user_did(self, tool, args, element) -> bool:
+        """In guide mode: has the person done what was pointed at?"""
+        try:
+            if tool == "click" and element is not None:
+                if not user32.GetAsyncKeyState(0x01) & 0x8000:
+                    return False
+                at = wintypes.POINT()
+                user32.GetCursorPos(ctypes.byref(at))
+                x, y, w, h = element.rect
+                return x <= at.x <= x + w and y <= at.y <= y + h
+            if tool == "type_text" and element is not None:
+                wanted = str(args.get("text", "")).strip().casefold()
+                pattern = element.ref.GetPattern(auto.PatternId.ValuePattern)
+                return bool(wanted and pattern) and wanted in (pattern.Value or "").casefold()
+            if tool == "open_app":
+                front = user32.GetForegroundWindow()
+                wanted = str(args.get("name", "")).strip().lower()
+                return bool(wanted and front) and pid_of(front) != os.getpid() and wanted in self._title(front).lower()
+        except Exception:               # the thing being watched went away
+            return False
+        return False
+
+    def follow_user(self, tool, args):
+        """They may have opened an app or a dialog; carry on in that window."""
+        if tool == "open_app":
+            wanted = str(args.get("name", "")).strip().lower()
+            found = next((h for h, title in open_windows().items() if wanted and wanted in title.lower()), None)
+            if found:
+                self.target, self.box = found, (0, None)
+            return
+        front = user32.GetForegroundWindow()
+        if front and self.target and pid_of(front) == pid_of(self.target):
+            self.target = front
+
     def window_rect(self):
         if not self.target or not user32.IsWindow(self.target):
             return None

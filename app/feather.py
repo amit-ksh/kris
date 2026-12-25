@@ -38,6 +38,9 @@ def pose(mood: str, t: float, level: float = 0.0, lean: float = 0.0) -> dict:
     elif mood == "ask":
         beat = t % 1.5
         p.update(angle=17 * math.sin(beat * 30) * max(0.0, 1 - beat / 0.45), scale=1.08 + 0.05 * math.sin(t * 4), fan=0.3)
+    elif mood == "point":
+        nudge = 4.5 * abs(math.sin(t * 3.4))            # tapping at the thing you should click
+        p.update(dx=nudge, dy=nudge, scale=1.04, fan=0.2)
     elif mood == "wait":
         p.update(scale=0.9, opacity=0.55 + 0.15 * math.sin(t * 1.8), angle=4 * math.sin(t * 1.2))
     elif mood == "listen":

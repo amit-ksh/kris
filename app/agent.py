@@ -4,6 +4,7 @@ import json
 import re
 import sys
 import threading
+import time
 
 from . import safety
 from .platforms.base import PlatformError, plain
@@ -22,6 +23,18 @@ Rules:
 - Do not repeat an action that already worked. Verify the result, then call finish.
 - If the user declines an action, do not try to do it another way.
 - A summary is one or two short plain sentences: no lists and no markdown."""
+
+GUIDE_NOTE = ("\nGuide mode: the user does every action themselves. Each action tool you call is shown to them as an "
+              "instruction. Give one at a time and call finish when their goal is reached.")
+ACTS = ("open_app", "click", "type_text", "press_keys", "scroll", "move_files", "delete_files")
+
+def instruction(tool, args, element) -> str:
+    """What to tell the person to do, in guide mode."""
+    label = f"“{element.name or element.role}”" if element else "it"
+    return {"open_app": f"Open {args.get('name', 'the app')}", "click": f"Click {label}",
+            "type_text": f"Type “{str(args.get('text', ''))[:80]}” in {label}", "press_keys": f"Press {args.get('keys', '')}",
+            "scroll": f"Scroll {args.get('direction', 'down')}", "move_files": "Move these files",
+            "delete_files": "Delete these files"}.get(tool, tool)
 
 class Stopped(Exception):
     pass
@@ -43,7 +56,8 @@ def describe(tool, args, element):
     }.get(tool, tool)
 
 class Agent:
-    def __init__(self, provider, platform, files, settings, emit, usage=None):
+    def __init__(self, provider, platform, files, settings, emit, usage=None, guide=False):
+        self.guide = guide                        # point and explain; the user does the doing
         self.provider, self.platform, self.files = provider, platform, files
         self.settings, self.emit, self.usage = settings, emit, usage
         self.stopping = threading.Event()
@@ -135,6 +149,7 @@ class Agent:
 
     def _screen_text(self):
         self.screen = self.platform.snapshot()
+        self.emit({"type": "seen", "rects": [e.rect for e in self.screen.elements if e.rect]})
         return f"<screen>\n{self.screen.text()}\n</screen>"
 
     def _typing(self, so_far: str):
@@ -146,6 +161,39 @@ class Agent:
         if waiting != self._waiting_shown:
             self._waiting_shown = waiting
             self.emit({"type": "waiting", "on": waiting})
+
+    def _guide(self, tool, args, element):
+        """Point, then wait until they have done it (noticed by itself, or their Next button)."""
+        if tool in ("click", "type_text") and element is None:
+            return "No such element. Call get_screen and use a number from it.", "failed"
+        self._next += 1
+        number = self._next
+        slot = self._waiting[number] = [threading.Event(), None]
+        self.emit({"type": "guide", "id": number, "text": instruction(tool, args, element),
+                   "rect": element.rect if element is not None and element.ref is not None else None,
+                   "detail": self._detail(tool, args)})
+        did, until = False, time.time() + 300
+        try:
+            while True:
+                if slot[0].wait(0.05):
+                    did = bool(slot[1])
+                    break
+                self._check_stop()
+                if self.platform.user_did(tool, args, element):
+                    did = True
+                    break
+                if time.time() > until:
+                    self.stopping.set()         # they have gone away
+        finally:
+            del self._waiting[number]
+        self._check_stop()
+        if not did:
+            return "The user did not do this step.", "refused"
+        self.stopping.wait(0.7)                 # let the app react
+        self.platform.follow_user(tool, args)
+        if tool in ("move_files", "delete_files"):
+            return "The user did this step.", "done"
+        return "The user did this step. Screen now:\n" + self._screen_text(), "done"
 
     def _run_tool(self, tool, args, element):
         p, f = self.platform, self.files
@@ -204,13 +252,13 @@ class Agent:
     # ----- the loop -----
     def run(self, task: str):
         """Returns (status, summary, steps)."""
-        messages = [{"role": "system", "content": PROMPT + system_note() + reply_rule(task)}, {"role": "user", "content": task}]
+        messages = [{"role": "system", "content": PROMPT + (GUIDE_NOTE if self.guide else "") + system_note() + reply_rule(task)}, {"role": "user", "content": task}]
         steps, failures, status, summary = [], {}, "failed", ""
         self.stopping.clear()
         self.running.set()
         self.notes = []
         try:
-            if self.usage and self.settings["provider"] == "sarvam":
+            if self.usage and self.settings["provider"] == "sarvam" and not getattr(self.provider, "local", False):
                 self.usage.check("tasks", "requests", "tokens")
                 self.usage.add(tasks=1)
             with self.platform.thread():
@@ -219,7 +267,7 @@ class Agent:
                     while self.notes:
                         correction = self.notes.pop(0)
                         messages.append({"role": "user", "content": "Correction from the user while you work: " + correction})
-                        messages[0] = {"role": "system", "content": PROMPT + system_note() + reply_rule(correction)}
+                        messages[0] = {"role": "system", "content": PROMPT + (GUIDE_NOTE if self.guide else "") + system_note() + reply_rule(correction)}
                         self.emit({"type": "noted", "text": correction})
                     self.emit({"type": "thinking"})
                     outgoing = self._trim(messages)
@@ -281,6 +329,8 @@ class Agent:
                 verdict, reason = safety.check(tool, args, element, self.platform.window_title(), self.settings["ask_moves"])
                 if verdict == safety.REFUSE:
                     result, state = f"Refused: {reason}", "refused"
+                elif self.guide and tool in ACTS:       # they do it themselves, so nothing to approve
+                    result, state = self._guide(tool, args, element)
                 elif verdict == safety.ASK and not self._ask("approval", 60, title=reason, detail=self._detail(tool, args)):
                     result, state = "The user declined this action.", "refused"
                 else:

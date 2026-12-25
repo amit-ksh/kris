@@ -14,14 +14,15 @@ let lastHeight=0;
 function fit(){if(document.body.classList.contains("compact"))return;const h=Math.ceil($("win").offsetHeight)+32;if(h>60&&h!==lastHeight){lastHeight=h;call("resize",{h})}}
 const title=text=>{$("slot").innerHTML=`<span class="title">${esc(text)}</span>`};
 const SUGGEST=[
- ["Clean up Downloads","Downloads folder ki files ko type ke hisaab se folders mein rakho","folder","#3b82f6"],
- ["Find a file","Documents mein meri resume file dhoondo","search","#10b981"],
- ["Write in Notepad","Notepad kholo aur aaj ki to-do list likho","note","#06b6d4"],
- ["Fill this form","Is window ka form bharo, submit mat karna","form","#8b5cf6"],
- ["Organise photos","Pictures folder mein photos ko saal ke folders mein rakho","image","#f59e0b"],
- ["Draft an email","Is window mein ek polite follow-up email likho","mail","#f43f5e"]];
+ ["Clean up Downloads","Sort my Downloads folder into folders by file type","folder","#3b82f6"],
+ ["Find a file","Find my resume in Documents","search","#10b981"],
+ ["Write in Notepad","Open Notepad and write today's to-do list","note","#06b6d4"],
+ ["Fill this form","Fill in the form in this window, but do not submit it","form","#8b5cf6"],
+ ["Organise photos","Sort my Pictures into folders by year","image","#f59e0b"],
+ ["Draft an email","Write a polite follow-up email in this window","mail","#f43f5e"]];
 const COPIED=["Translate copied text","Whatever you last copied","globe","#14a38c"];
-let text=null;            // the translation or explanation being shown
+let text=null;            // the translation, explanation or plan being shown
+let how="do";             // do it, show me, or preview
 
 let api=null,S=null,view="",run=null,recording=false,micTimer=0;
 function micOff(){recording=false;clearTimeout(micTimer);const m=$("mic"),w=$("wave");if(m){m.classList.remove("rec");m.disabled=false}if(w)w.hidden=true}
@@ -89,10 +90,14 @@ function home(el){
     <button class="icbtn" id="mic" aria-label="Speak your task" title="${S.voice?"Speak (click again when done)":"Voice needs a Sarvam key"}" ${S.voice?"":"disabled"}>${svg("mic")}</button>`;
   const picked=S.selection||"",lang=()=>S.settings.translate_to;
   const options=Object.entries(S.languages||{}).map(([code,name])=>`<option value="${esc(code)}" ${code===lang()?"selected":""}>${esc(name)}</option>`).join("");
-  const modes=[["auto","Auto","Show the pointer when you can see the work"],["watch","Watch","Always show the pointer"],["background","Background","Stay out of your way and report in the corner"]];
-  el.innerHTML=`<div class="modes" role="radiogroup" aria-label="How Kris works">${modes.map(([v,n,d])=>`<button role="radio" data-work="${v}" aria-checked="${S.settings.work_mode===v}" title="${d}">${n}</button>`).join("")}<span id="modehint">${modes.find(x=>x[0]===S.settings.work_mode)?.[2]||""}</span></div>
+  const modes=[["auto","Auto","Pointer only when visible"],["watch","Watch","Always show the pointer"],["background","Background","Quiet, reports in the corner"]];
+  const hows=[["do","Do it","Kris does the task"],["guide","Show me","Kris points, you do it"],["preview","Preview","Plan only, nothing is touched"]];
+  const practice=S.signed_in==="demo";if(practice)how="do";
+  const hint=()=>how==="do"?modes.find(x=>x[0]===S.settings.work_mode)?.[2]||"":hows.find(x=>x[0]===how)[2];
+  const pills=(list,attr,on)=>list.map(([v,n,d])=>`<button role="radio" data-${attr}="${v}" aria-checked="${on===v}" title="${d}">${n}</button>`).join("");
+  el.innerHTML=`<div class="modes">${practice?"":`<span class="grp" role="radiogroup" aria-label="What Kris does">${pills(hows,"how",how)}</span>`}<span class="grp" id="workgrp" role="radiogroup" aria-label="How Kris works" ${how==="do"?"":"hidden"}>${pills(modes,"work",S.settings.work_mode)}</span><span id="modehint">${hint()}</span></div>
   <div class="wave" id="wave" hidden>${"<i></i>".repeat(40)}</div>${picked?`<div class="selection"><span class="quote">${esc(picked)}</span><select class="field" id="lang" aria-label="Translate to">${options}</select><button class="x" id="dropsel" aria-label="Forget selected text" title="Forget selected text"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div>`:""}<p class="group" id="heading"></p><div class="list" id="list"></div>`;
-  const q=$("q"),demo=S.signed_in==="demo",DEMO="Downloads folder saaf kar do";
+  const q=$("q"),demo=S.signed_in==="demo",DEMO="Clean up the practice Downloads folder";
   const glide=()=>{const hl=$("hl"),on=$("list").querySelectorAll(".item")[sel];if(!hl)return;
     $("list").querySelectorAll(".item").forEach((b,i)=>{b.classList.toggle("on",i===sel);b.querySelector(".enter").hidden=i!==sel});
     if(on){hl.style.opacity=1;hl.style.height=on.offsetHeight+"px";hl.style.transform=`translateY(${on.offsetTop}px)`;on.scrollIntoView({block:"nearest"})}else hl.style.opacity=0};
@@ -124,8 +129,10 @@ function home(el){
     recording=true;$("mic").classList.add("rec");$("wave").hidden=false;mark("listening");state("Listening. Click the mic when done","busy");
     micTimer=setTimeout(finish,29000);call("mic_start")};
   el.querySelectorAll("[data-work]").forEach(b=>b.onclick=async()=>{
-    el.querySelectorAll("[data-work]").forEach(x=>x.setAttribute("aria-checked",x===b));$("modehint").textContent=modes.find(x=>x[0]===b.dataset.work)[2];
-    S=await call("settings",{values:{work_mode:b.dataset.work}});q.focus()});
+    el.querySelectorAll("[data-work]").forEach(x=>x.setAttribute("aria-checked",x===b));
+    S=await call("settings",{values:{work_mode:b.dataset.work}});$("modehint").textContent=hint();q.focus()});
+  el.querySelectorAll("[data-how]").forEach(b=>b.onclick=()=>{how=b.dataset.how;
+    el.querySelectorAll("[data-how]").forEach(x=>x.setAttribute("aria-checked",x===b));$("workgrp").hidden=how!=="do";$("modehint").textContent=hint();q.focus()});
   $("list").classList.add("stagger");draw();q.focus();
 }
 function level(v){const bars=document.querySelectorAll("#wave i");bars.forEach((b,i)=>{const mid=1-Math.abs(i-20)/22;b.style.height=4+v*30*mid*(.5+Math.random()*.7)+"px"})}
@@ -133,8 +140,9 @@ function level(v){const bars=document.querySelectorAll("#wave i");bars.forEach((
 /* ---------- running ---------- */
 function start(task){
   if(!task||(run&&!run.result))return;
+  if(how==="preview"&&S.signed_in!=="demo"){run=null;text={action:"preview",task,waiting:true};mark("thinking");show("text");return call("preview",{task})}
   run={task,steps:[],notes:[],card:null,result:null,thinking:true,undo:false};mark("thinking");state("Working","busy");$("pilltext").textContent="Thinking…";$("pillsub").textContent=task;
-  show("run");call("run",{task});
+  show("run");call("run",{task,how});
 }
 function drawRun(el){
   if(!run)return home(el);
@@ -185,13 +193,14 @@ function choose(row){
 }
 function drawText(el){
   if(!text)return home(el);
-  const titles={translate:"Translation",explain:"Explanation",summarise:"Summary"};title(titles[text.action]);
+  const titles={translate:"Translation",explain:"Explanation",summarise:"Summary",preview:"The plan"};title(titles[text.action]);
   if(text.waiting){el.innerHTML=`<span class="dots" aria-label="Working"><i></i><i></i><i></i></span>`;return}
   el.innerHTML=`<div class="card"><div class="answer ${text.ok?"":"bad"}" id="answer">${esc(text.text)}</div></div>${text.cut?`<p class="below">Only the first 4,000 characters were translated.</p>`:""}
-    <div class="actions">${text.ok?`<button class="b primary" id="copy">Copy</button>${text.replace?`<button class="b" id="replace">Replace selection</button>`:""}${text.speak?`<button class="b" id="say">Speak</button>`:""}`:""}<button class="b" id="back">Done</button></div>`;
+    <div class="actions">${text.ok?`${text.action==="preview"?`<button class="b primary" id="doit">Do it</button>`:""}<button class="b ${text.action==="preview"?"":"primary"}" id="copy">Copy</button>${text.replace?`<button class="b" id="replace">Replace selection</button>`:""}${text.speak?`<button class="b" id="say">Speak</button>`:""}`:""}<button class="b" id="back">Done</button></div>`;
   $("back").onclick=()=>show("home");
   if(!text.ok)return;
   $("copy").onclick=async()=>{await call("copy");toast("Copied")};$("copy").focus();
+  if($("doit")){$("doit").onclick=()=>{how="do";const task=text.task;text=null;start(task)};$("doit").focus()}
   if($("say"))$("say").onclick=()=>call("speak");
   if($("replace"))$("replace").onclick=()=>{S.selection="";call("replace");show("home")};
 }
@@ -223,7 +232,7 @@ function settings(el){
   const meter=(k,label,key)=>`<div class="set"><span class="t">${label}<small>${u[k].toLocaleString()} of ${l[key].toLocaleString()} today</small><div class="meter"><i class="${u[k]>=l[key]?"full":""}" data-w="${Math.min(100,u[k]/l[key]*100)}"></i></div></span><input class="field num" type="number" min="1" data-limit="${key}" value="${l[key]}" aria-label="${label} daily limit"></div>`;
   const themes=["auto","day","night"],picked=Math.max(0,themes.indexOf(s.theme));
   el.innerHTML=`<p class="group">AI provider</p><div class="box">
-    <div class="set">${ico(custom?"plug":"key",custom?"#a259e6":"#14a38c")}<span class="t">${demo?"Demo":custom?"Your own agent":"Sarvam (default)"}<small>${demo?"Practice mode":custom?esc(s.custom.model+" at "+s.custom.base_url):"sarvam-105b, gemma4 for screenshots"}</small></span></div>
+    <div class="set">${ico(custom?"plug":"key",custom?"#a259e6":"#14a38c")}<span class="t">${demo?"Demo":custom?"Your own agent":"Sarvam (default)"}<small>${demo?"Practice mode":custom?esc(s.custom.model+" at "+s.custom.base_url):"sarvam-105b for actions, gemma4 for screenshots"}</small></span></div>
     <div class="set row">${custom&&S.has_sarvam?`<button class="b sm" data-act="use_sarvam">Switch to Sarvam</button>`:""}<button class="b sm" data-act="custom">${custom?"Change agent":"Connect my own agent"}</button><button class="b sm" data-act="signout">${demo?"Leave demo":"Sign out"}</button></div></div>
     ${custom||demo?"":`<p class="group">Daily limits</p><div class="box">${meter("tasks","Tasks","tasks")}${meter("requests","Model requests","requests")}${meter("tokens","Tokens","tokens")}</div><p class="below">These protect your Sarvam credits. Voice today: ${Math.round(u.stt_seconds)}s heard, ${u.tts_chars} spoken and ${u.translate_chars||0} translated characters.</p>`}
     <p class="group">General</p><div class="box">
@@ -232,7 +241,7 @@ function settings(el){
     <div class="set"><span class="t">Translate into</span><select class="field" id="langpick" style="width:250px" aria-label="Translate into">${Object.entries(S.languages||{}).map(([code,name])=>`<option value="${esc(code)}" ${code===s.translate_to?"selected":""}>${esc(name)}</option>`).join("")}</select></div>
     <div class="set"><span class="t">Steps per task<small>Kris gives up after this many actions</small></span><input class="field num" type="number" min="1" max="60" data-limit="steps" value="${l.steps}" aria-label="Steps per task"></div></div>
     <p class="group">Behaviour</p><div class="box">
-    ${sw("speak","Spoken replies","Kris reads the result aloud (uses Sarvam)")}${sw("ask_moves","Ask before moving files","Sending and deleting always ask")}${sw("vision","Allow screenshots","Used only when the screen text is not enough")}${sw("history","Keep history","On this computer only")}</div>
+    ${sw("glow","Screen glow","A light round the edges while Kris works")}${sw("speak","Spoken replies","Kris reads the result aloud (uses Sarvam)")}${sw("ask_moves","Ask before moving files","Sending and deleting always ask")}${sw("vision","Allow screenshots","Used only when the screen text is not enough")}${sw("history","Keep history","On this computer only")}</div>
     <p class="below">Stop a running task with Ctrl Alt . from anywhere.</p>`;
   requestAnimationFrame(()=>requestAnimationFrame(()=>el.querySelectorAll(".meter i").forEach(i=>i.style.width=i.dataset.w+"%")));
   const save=async values=>{S=await call("settings",{values});paint()};
@@ -261,6 +270,8 @@ function on(ev){
   if(ev.type==="notice")return toast(ev.text);
   if(ev.type==="stop_pressed"&&run&&!run.result)return call("stop");
   if(!run)return;
+  if(ev.type==="guide"){const n=$("pillnext");$("pilltext").textContent=ev.text+" · your turn";n.hidden=false;n.onclick=()=>{n.hidden=true;call("reply",{id:ev.id,value:true})};return}
+  if(["thinking","step","done"].includes(ev.type))$("pillnext").hidden=true;
   if(ev.type==="waiting"){$("pilltext").textContent=ev.on?"Waiting for you to pause…":"Carrying on…";return}
   if(ev.type==="typing"){$("pilltext").textContent="Typing “"+ev.text+"”";return}
   if(ev.type==="thinking"){run.thinking=true;mark("thinking");state("Thinking","busy");$("pilltext").textContent="Thinking…";live()}

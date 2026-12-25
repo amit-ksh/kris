@@ -14,7 +14,7 @@ from PySide6.QtWebEngineCore import QWebEnginePage
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
-from . import cursor, demo, hotkeys as keyboard_chords, safety, secrets, translate, voice
+from . import cursor, demo, feather, hotkeys as keyboard_chords, local, safety, secrets, translate, voice
 from .agent import Agent
 from .config import Settings, data_dir
 from .history import History
@@ -83,9 +83,10 @@ class Kris(QObject):
         self.busy = False
         self.listening = False
         self.height = FULL[1]
-        self.window = self.pointer = self.frame = self.tray = None
+        self.window = self.pointer = self.frame = self.scanner = self.aura = self.tray = None
         self.target_box = QRect()                 # what the pointer is on, so nothing of ours covers it
         self.background = False                   # working behind your own window
+        self.guiding = False                      # pointing things out instead of doing them
         self.full_position = None
         self.recorder = voice.Recorder(on_level=lambda v: self.send({"type": "level", "value": v}))
         self.internal.connect(self._on_main)
@@ -107,15 +108,35 @@ class Kris(QObject):
         kind = event["type"]
         hidden = self.window is not None and not self.window.isVisible()       # before anything reveals it
         if kind in ("highlight", "reading") and self.pointer and event.get("rect"):
-            mode = self.settings["work_mode"]
+            mode = "watch" if self.guiding else self.settings["work_mode"]
             self.background = mode == "background" or (mode == "auto" and not self.platform.visible(event["rect"]))
             if self.background:                 # behind your own window: do not draw over your work
                 self.pointer.stop_now()
                 self.frame.stop_now()
+                self.scanner.stop_now()
                 self.target_box = QRect()
                 if self.window and self.window.width() == PILL[0]:
                     self._place_pill()
                 return
+        if kind == "scan":                          # a look without a task, for Preview
+            if self.scanner and event.get("rect"):
+                self.scanner.around(cursor.logical(event["rect"]), "scan")
+            return
+        if kind == "seen":
+            if self.scanner:
+                self.scanner.show_found([cursor.logical(rect) for rect in event["rects"]])
+            return
+        if self.aura and self.aura.isVisible():       # the glow takes the colour of the moment
+            if kind in ("approval", "question") or (kind == "waiting" and event["on"]):
+                self.aura.feel(feather.TINTS["ask"])
+            elif kind in ("thinking", "step", "guide", "waiting"):
+                self.aura.feel()
+            elif kind == "done":
+                self.aura.finish(feather.TINTS["done" if event["status"] == "done" else "fail"])
+        if kind == "guide":
+            return self._show_step(event)
+        if kind in ("thinking", "done") and self.frame:
+            self.frame.release()
         if kind == "highlight":
             if self.pointer:
                 self.target_box = cursor.logical(event["rect"])
@@ -131,7 +152,7 @@ class Kris(QObject):
                 window = cursor.logical(event["rect"])
                 self.target_box = QRect()
                 self.pointer.glide(QPoint(window.left() + window.width() // 2, window.top() + min(140, window.height() // 3)))
-                self.frame.around(window, "scan")
+                self.scanner.around(window, "scan")
             return
         if kind == "level" and self.holding and self.pointer:
             self.pointer.listen(event["value"])
@@ -191,6 +212,75 @@ class Kris(QObject):
                 self.tray.showMessage("Kris needs you", need[:200], self.tray.icon(), 8000)
             self._say("Kris needs your OK. " + need)
         self.event.emit(json.dumps(event))
+
+    def _show_step(self, event):
+        """Guide mode: the feather points, the pill says what to do, and the user does it."""
+        self.background = False
+        if self.pointer:
+            if not self.pointer.isVisible():
+                self.pointer.appear(QCursor.pos())
+            if event.get("rect"):
+                try:
+                    self.platform.bring_to_front()          # they need to see it to click it
+                except base.PlatformError:
+                    pass
+                self.target_box = cursor.logical(event["rect"])
+                self.pointer.glide(QPoint(self.target_box.center().x(), self.target_box.bottom() - 3))
+                self.frame.around(self.target_box, hold=True)
+            else:
+                area = self.pointer.screen().availableGeometry()
+                self.target_box = QRect()
+                self.pointer.glide(QPoint(area.center().x(), area.bottom() - 90))
+            self.pointer.think(False)
+            self.pointer.feel("point")
+        self._compact(True)
+        if not self.window.isVisible():
+            self._reveal()
+        self._place_pill()
+        self.event.emit(json.dumps(event))
+        self._say(event["text"])
+
+    def do_preview(self, data):
+        """The plan only: one question to the model, with no tools, so nothing is touched."""
+        task = str(data.get("task", "")).strip()[:2000]
+        self.job += 1
+        job = self.job
+
+        def reply(**values):
+            if job == self.job:
+                self.send({"type": "text_result", **values})
+
+        if not task or self.busy:
+            return
+        if self.pointer:
+            self.pointer.leave()
+        self._compact(False)
+        if self.window and not self.window.isVisible():
+            self._reveal()
+        if self.settings["signed_in"] == "demo":
+            return reply(ok=False, text="Preview needs a Sarvam key or your own agent.")
+
+        def work():
+            try:
+                if self.settings["provider"] == "sarvam":
+                    self.usage.check("requests", "tokens")
+                provider = self.provider()
+                if self.platform.window_title():
+                    self.send({"type": "scan", "rect": self.platform.window_rect()})
+                with self.platform.thread():
+                    seen = self.platform.snapshot() if self.platform.window_title() else None
+                    screen = seen.text() if seen else "No window is open."
+                    if seen:
+                        self.send({"type": "seen", "rects": [e.rect for e in seen.elements if e.rect]})
+                result = provider.plan(task, screen, voice.reply_rule(task))
+                self.result = ("", result, "")
+                reply(ok=True, text=result, replace=False, speak=False)
+            except (ProviderError, LimitReached, base.PlatformError) as error:
+                reply(ok=False, text=str(error))
+            except Exception as error:
+                reply(ok=False, text=f"Something went wrong: {type(error).__name__}")
+
+        threading.Thread(target=work, daemon=True).start()
 
     def _say(self, text):
         """A short spoken update, only if spoken replies are on."""
@@ -302,6 +392,8 @@ class Kris(QObject):
                 self.target_box = QRect()
             self.pointer.appear(QCursor.pos())
             self.pointer.listen(0.0)
+        if self.aura and self.settings["glow"]:
+            self.aura.start()
         self._island("Listening… release to " + ("correct" if self.busy else "run"), True)
         self.hold_limit.start(voice.MAX_SECONDS * 1000)
 
@@ -322,6 +414,8 @@ class Kris(QObject):
             return self._island("Carrying on…")
         if self.pointer:
             self.pointer.stop_now()
+        if self.aura:
+            self.aura.stop_now()
         if not self.window:
             return
         self.window.hide()
@@ -360,6 +454,8 @@ class Kris(QObject):
         if error or not text:
             if self.pointer and not self.busy:
                 self.pointer.leave()
+                if self.aura:
+                    self.aura.finish(after=0)
             self._compact(False)
             if self.window:
                 self.window.show()
@@ -577,7 +673,7 @@ class Kris(QObject):
         return self.state()
 
     def do_settings(self, data):
-        allowed = {"speak", "ask_moves", "vision", "history", "theme", "limits", "microphone", "translate_to", "work_mode"}
+        allowed = {"speak", "ask_moves", "vision", "history", "theme", "limits", "microphone", "translate_to", "work_mode", "glow"}
         self.settings.update({k: v for k, v in data.get("values", {}).items() if k in allowed})
         return self.state()
 
@@ -592,18 +688,26 @@ class Kris(QObject):
         if not task or self.busy or not self.settings["signed_in"]:
             return
         demo_mode = self.settings["signed_in"] == "demo"
+        how = data.get("how") or "do"
+        self.guiding = not demo_mode and (how == "guide" or local.wants_guide(task))
         try:
             if demo_mode:
                 self.agent = Agent(demo.DemoProvider(), demo.DemoPlatform(), demo.files(), self.settings, self.send)
             else:
-                self.agent = Agent(self.provider(), self.platform, self.files, self.settings, self.send, self.usage)
+                provider, command = self.provider(), local.match(task)
+                if command:                         # no model needed for this one
+                    provider = local.Local(command, provider)
+                self.agent = Agent(provider, self.platform, self.files, self.settings, self.send, self.usage, guide=self.guiding)
         except ProviderError as error:
             self.send({"type": "done", "status": "failed", "summary": str(error)})
             return
         self.agent.selection = "" if demo_mode else self.selection
         self.busy = True
-        self.platform.work_mode = self.settings["work_mode"]
-        self.background = self.settings["work_mode"] == "background"
+        self.platform.work_mode = "watch" if self.guiding else self.settings["work_mode"]
+        self.background = not self.guiding and self.settings["work_mode"] == "background"
+        if self.aura and self.settings["glow"] and not self.background:
+            box = self.platform.window_rect()
+            self.aura.start(cursor.logical(box).center() if box else None)
         if self.pointer and not self.background:    # Kris takes its own pointer and gets out of the middle
             self.target_box = QRect()
             self.pointer.appear(QCursor.pos())
@@ -653,8 +757,9 @@ class Kris(QObject):
     def do_stop(self, data):
         if self.agent:
             self.agent.stop()
-        if self.frame:
-            self.frame.stop_now()
+        for overlay in (self.frame, self.scanner):
+            if overlay:
+                overlay.stop_now()
 
     def do_reply(self, data):
         if self.agent:
@@ -756,7 +861,7 @@ def ask_running_instance_to_show():
 def build(app, settings=None):
     kris = Kris(app, settings)
     kris.window = Window(kris)
-    kris.pointer, kris.frame = cursor.Pointer(), cursor.Frame()
+    kris.pointer, kris.frame, kris.scanner, kris.aura = cursor.Pointer(), cursor.Frame(), cursor.Frame(), cursor.Aura()
     kris.pointer.moved.connect(lambda tip: kris._follow(tip))
     return kris
 

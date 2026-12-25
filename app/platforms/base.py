@@ -54,6 +54,8 @@ class Platform:
     def remember_target(self): ...
     def window_rect(self): return None
     def visible(self, rect) -> bool: return True
+    def user_did(self, tool, args, element) -> bool: return False      # without this, guide mode waits for "Next"
+    def follow_user(self, tool, args): ...
     def snapshot(self) -> Snapshot: raise PlatformError("Screen control is not available on this system.")
     def click(self, element: Element): raise PlatformError("Not supported.")
     def type_text(self, element: Element, text: str): raise PlatformError("Not supported.")

@@ -31,6 +31,7 @@ flowchart LR
 | `app/main.py` | Frameless window, tray and notifications, single instance, global hotkeys, work modes, compact pill, UI bridge |
 | `app/cursor.py`, `app/feather.py` | Kris's own pointer (a peacock feather), how it travels and how it moves in each situation |
 | `app/ui/` | Sign-in, ask, live steps, approvals, history, settings. Light, dark or automatic; the window is only as tall as its content |
+| `app/local.py` | Commands that need no model: open an app, scroll, press keys |
 | `app/agent.py` | One tool call per turn, approvals, questions, stop, step limit |
 | `app/tools.py` | Tool schemas given to the model |
 | `app/safety.py` | Allow, ask or refuse. Plain code |
@@ -76,6 +77,18 @@ Some apps jump forward when filled or pressed; Kris puts your window back straig
 
 The feather has a movement for each of: thinking, reading, travelling, typing, clicking, keys, opening, scrolling, files, asking, waiting for you, listening, done, failed.
 
+## Do it, Show me, Preview
+
+| Choice | What happens |
+|---|---|
+| Do it | Kris does the task. Simple commands (English, Hindi, Hinglish) skip the model, go through the same safety check, and hand over to the model if they fail |
+| Show me | Guide mode: the feather points, the pill says what to do, you do it. Clicks, typed text and opened apps are noticed (Windows); otherwise press the tick. Also chosen by asking "show me how ..." |
+| Preview | One question to the model with no tools: the plan, then **Do it** if you want it |
+
+## On screen
+
+A scan sweeps the window being read and brackets each element actually found. A lock-on closes round the thing about to be pressed. A thin glow runs round the screen edges while Kris works (off in Background mode, or in Settings). All of these are click-through.
+
 **Language.** The app's own text is English. Summaries and questions follow what you wrote or said (English, Hindi, Hinglish or another Indian language); `voice.reply_rule` tells the model which.
 
 ## Tap or hold
@@ -89,7 +102,7 @@ On a tap or hold, the selection in the window in front is read through accessibi
 | Action | Goes to |
 |---|---|
 | Translate | Sarvam `mayura:v1`, line by line, first 4,000 characters |
-| Explain, Summarise | The chat provider, with no tools offered |
+| Explain, Summarise, Preview | The chat provider, with no tools offered |
 | Used by a task | The model must call `read_selection` |
 
 **Replace** re-reads the selection, refuses if it changed or the window is a terminal or banking page, pastes, and puts your clipboard back. Selections and translations are not saved to history.
@@ -103,7 +116,7 @@ On a tap or hold, the selection in the window in front is read through accessibi
 | | Sarvam (default) | Own agent |
 |---|---|---|
 | Endpoint | `api.sarvam.ai/v2` | Any OpenAI-compatible `/chat/completions` |
-| Model | `sarvam-105b`, `gemma4` for screenshots | Yours; needs tool calling |
+| Model | `sarvam-105b` for actions, `sarvam-105b-conversations` for plans and explanations, `gemma4` for screenshots | Yours; needs tool calling |
 | Key | Keychain or `SARVAM_API_KEY` | Keychain; optional for local servers |
 | Address rule | fixed | https, or http for localhost only |
 | Daily limits | 40 tasks, 400 requests, 400k tokens (editable) | none (step limit still applies) |
@@ -143,14 +156,15 @@ Settings, history and usage stay in `%APPDATA%\Kris` (macOS: `~/Library/Applicat
 
 | Check | State |
 |---|---|
-| `python -m unittest discover -s tests -t .` | 43 offline tests |
+| `python -m unittest discover -s tests -t .` | 49 offline tests |
 | `python -m tests.live_e2e` | 17 checks: real app and Sarvam on a practice window and folder: tasks, correction, selection, translation, hold-to-talk |
 | `python -m tests.live_apps` | 20 checks: Calculator, Edge (including selected text), focus, sign-in, voice from the mic button, own agent |
 | `python -m tests.live_ui` | 40 checks: work modes, question card, Stop, correction, tap and hold, selected text, keys, delete, scroll, settings, limits, history, window, tray, notification, second launch, mic and expiry (scripted model, no credit) |
+| `python -m tests.offscreen_ui` | 13 checks: the real interface with Qt drawing off-screen (choices, preview, local command, glow, scan, guide); takes no focus |
 | `python -m tests.live_packaged` | 6 checks: clicks through the demo in `Kris.exe` and reopens it, the way a user would |
 | Window tests | Take keyboard focus: do not type while they run |
 | Packaged `Kris.exe` | Built and launched |
 | Spoken input from a real microphone | Not verified: the test signal was near silent. Kris now says so, and Settings can pick another microphone |
 | A signed-in mail account | Not tested; mail was a practice page in real Edge |
 | Own agent | A separate local server, and `qwen38-27b` through a compatible endpoint. No Ollama or LM Studio |
-| macOS | **Never run on a Mac.** Adapter logic is tested with stand-ins; `.github/workflows/tests.yml` will run on macOS once pushed |
+| macOS | Offline tests and the adapter import pass on GitHub's Mac runner. **Never used on a real Mac** |

@@ -6,7 +6,7 @@ import math
 import time
 
 from PySide6.QtCore import QObject, QPoint, QPointF, QRect, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QCursor, QGuiApplication, QLinearGradient, QPainter, QPen, QRadialGradient
+from PySide6.QtGui import QColor, QCursor, QFont, QGuiApplication, QLinearGradient, QPainter, QPen, QPolygonF, QRadialGradient
 from PySide6.QtWidgets import QWidget
 
 from . import feather
@@ -177,7 +177,7 @@ class Pointer(Ghost):
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(glow)
         painter.drawEllipse(centre, radius, radius)
-        if self.level >= 0 or mood == "ask":                      # rings while it listens or needs you
+        if self.level >= 0 or mood in ("ask", "point"):           # rings while it listens, points or needs you
             painter.setBrush(Qt.BrushStyle.NoBrush)
             for k in ((now * 0.9) % 1, (now * 0.9 + 0.5) % 1):
                 painter.setPen(QPen(QColor(colour.red(), colour.green(), colour.blue(), int(150 * (1 - k))), 1.6))
@@ -227,21 +227,50 @@ class Pointer(Ghost):
                 feather.mini(painter, centre + QPointF(math.cos(angle) * far, math.sin(angle) * far),
                              math.degrees(angle) - 90, 0.17, QColor(52, 211, 106, int(230 * max(0.0, 1 - t / 0.9))))
 
+def brackets(painter: QPainter, box: QRectF, arm: float):
+    """The four corners of a box."""
+    for x, y, dx, dy in ((box.left(), box.top(), 1, 1), (box.right(), box.top(), -1, 1),
+                         (box.left(), box.bottom(), 1, -1), (box.right(), box.bottom(), -1, -1)):
+        painter.drawLine(QPointF(x, y), QPointF(x + dx * arm, y))
+        painter.drawLine(QPointF(x, y), QPointF(x, y + dy * arm))
+
+def glowing(painter: QPainter, alpha: float, draw, core: float = 2.0):
+    """Draw something three times, wide and faint to thin and bright, so it looks lit."""
+    for width, strength in ((core + 7, 0.10), (core + 3, 0.24), (core, 1.0)):
+        painter.setPen(QPen(tint(alpha * strength), width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        draw()
+
 class Frame(Ghost):
-    """A ring around the thing it is about to touch, or a sweep over the window it is reading."""
-    PAD = 26
+    """A lock-on round the thing Kris is about to touch, or a scan over the window it is reading."""
+    PAD, SWEEP, TRAIL, GRID = 30, 0.75, 130, 22
 
     def __init__(self):
         super().__init__()
-        self.kind, self.begun, self.life = "ring", 0.0, 1.2
+        self.kind, self.begun, self.life, self.held = "ring", 0.0, 1.2, False
+        self.found, self.hits = [], {}          # what the scan has to light up, and when each was reached
 
-    def around(self, target: QRect, kind: str = "ring"):
-        self.kind, self.begun = kind, time.time()
-        self.life = 1.15 if kind == "ring" else 1.5
+    def around(self, target: QRect, kind: str = "ring", hold: bool = False):
+        self.kind, self.begun, self.held = kind, time.time(), hold
+        self.life = 1e9 if hold else 1.15 if kind == "ring" else 1.7     # held: stays until they have done it
+        self.found, self.hits = [], {}
         self.setGeometry(target.adjusted(-self.PAD, -self.PAD, self.PAD, self.PAD))
         self.show()
         self.raise_()
         self.timer.start()
+
+    def show_found(self, rects: list):
+        """The elements really found in the window: each lights up as the beam reaches it."""
+        if self.kind != "scan" or not self.isVisible():
+            return
+        area = self.geometry()
+        self.found = [QRectF(r.translated(-area.topLeft())) for r in rects[:80]
+                      if r.width() > 3 and r.height() > 3 and area.contains(r.center())]
+        self.hits = {}
+
+    def release(self):
+        if self.held:
+            self.held = False
+            self.stop_now()
 
     def stop_now(self):
         self.timer.stop()
@@ -256,25 +285,198 @@ class Frame(Ghost):
         age = time.time() - self.begun
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        fade = min(1.0, age / 0.16) * min(1.0, max(0.0, self.life - age) / 0.3)
+        fade = min(1.0, age / 0.12) * min(1.0, max(0.0, self.life - age) / 0.3)
         inner = QRectF(self.rect()).adjusted(self.PAD, self.PAD, -self.PAD, -self.PAD)
         if self.kind == "ring":
-            grow = 5 + 14 * (1 - ease(min(1.0, age / 0.42)))          # closes in on the target
-            box = inner.adjusted(-grow, -grow, grow, grow)
-            painter.setPen(QPen(tint(0.22 * fade), 7))
-            painter.drawRoundedRect(box, 10, 10)
-            painter.setPen(QPen(tint(fade), 2))
-            painter.drawRoundedRect(box, 10, 10)
+            self._lock(painter, inner, age, fade)
         else:
-            painter.setPen(QPen(tint(0.75 * fade), 2))
-            painter.drawRoundedRect(inner, 12, 12)
-            y = inner.top() + inner.height() * ease(min(1.0, age / 1.15))
-            band = QLinearGradient(0, y - 70, 0, y)
-            band.setColorAt(0, tint(0))
-            band.setColorAt(1, tint(0.2 * fade))
-            painter.fillRect(QRectF(inner.left() + 2, max(inner.top(), y - 70), inner.width() - 4, min(70, y - inner.top())), band)
-            painter.setPen(QPen(tint(0.9 * fade), 1.6))
-            painter.drawLine(QPointF(inner.left() + 2, y), QPointF(inner.right() - 2, y))
+            self._scan(painter, inner, age, fade)
+
+    def _lock(self, painter, inner, age, fade):
+        grow = 4 + 18 * (1 - ease(min(1.0, age / 0.38)))                 # the corners close in on the target
+        if self.held:
+            grow += 2.5 * math.sin(age * 4)                              # and breathe while waiting for you
+        box = inner.adjusted(-grow, -grow, grow, grow)
+        painter.setPen(QPen(tint(0.14 * fade), 6))
+        painter.drawRoundedRect(box, 9, 9)
+        dashes = QPen(tint(0.7 * fade), 1.2)
+        dashes.setDashPattern([4, 5])
+        dashes.setDashOffset(-age * 22)                                  # they march round it
+        painter.setPen(dashes)
+        painter.drawRoundedRect(box, 7, 7)
+        arm = max(6.0, min(18.0, box.width() / 3, box.height() / 2.5))
+        glowing(painter, fade, lambda: brackets(painter, box, arm), 2.4)
+        k = (age - 0.38) / 0.4                                           # one pulse as it locks
+        if 0 <= k <= 1:
+            painter.setPen(QPen(tint((1 - k) * 0.8 * fade), 1.4))
+            painter.drawRoundedRect(box.adjusted(-14 * k, -14 * k, 14 * k, 14 * k), 10, 10)
+
+    def _scan(self, painter, inner, age, fade):
+        progress = ease(min(1.0, age / self.SWEEP))
+        y = inner.top() + inner.height() * progress
+        beam = fade * max(0.0, min(1.0, 1 - (age - self.SWEEP) / 0.25))
+        painter.fillRect(inner, tint(0.035 * fade))
+        top = max(inner.top(), y - self.TRAIL)
+        band = QLinearGradient(0, y - self.TRAIL, 0, y)
+        band.setColorAt(0, tint(0))
+        band.setColorAt(1, tint(0.24 * beam))
+        painter.fillRect(QRectF(inner.left(), top, inner.width(), y - top), band)
+        columns = [inner.left() + self.GRID / 2 + i * self.GRID for i in range(int(inner.width() / self.GRID))]
+        row = inner.top() + math.ceil((top - inner.top()) / self.GRID) * self.GRID
+        while row < y:                                                   # a dot grid wakes behind the beam
+            painter.setPen(QPen(tint(0.8 * beam * (1 - (y - row) / self.TRAIL)), 2.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            painter.drawPoints(QPolygonF([QPointF(x, row) for x in columns]))
+            row += self.GRID
+        line = lambda: painter.drawLine(QPointF(inner.left(), y), QPointF(inner.right(), y))
+        glowing(painter, beam, line, 2.0)
+        painter.setPen(QPen(QColor(235, 255, 250, int(230 * beam)), 1))
+        line()
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(235, 255, 250, int(255 * beam)))
+        for x in (inner.left(), inner.right()):
+            painter.drawEllipse(QPointF(x, y), 3.2, 3.2)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+
+        for i, item in enumerate(self.found):                            # lock a bracket on each thing it found
+            if y < item.center().y():
+                continue
+            since = age - self.hits.setdefault(i, age)
+            flash = max(0.0, 1 - since / 0.35)
+            box = item.adjusted(-3 - 7 * flash, -3 - 7 * flash, 3 + 7 * flash, 3 + 7 * flash)
+            painter.fillRect(item, tint(0.22 * flash * fade))
+            painter.setPen(QPen(tint((0.6 + 0.4 * flash) * fade), 1.5))
+            brackets(painter, box, max(3.0, min(9.0, box.width() / 3, box.height() / 3)))
+
+        out = 16 * (1 - ease(min(1.0, age / 0.3)))
+        frame = inner.adjusted(-out, -out, out, out)
+        arm = min(36.0, frame.width() / 4, frame.height() / 4)
+        glowing(painter, fade, lambda: brackets(painter, frame, arm), 2.6)
+        ticks = QPen(tint(0.7 * fade), 4)
+        ticks.setDashPattern([0.4, 1.8])
+        ticks.setCapStyle(Qt.PenCapStyle.FlatCap)
+        ticks.setDashOffset(-age * 9)
+        painter.setPen(ticks)
+        painter.drawLine(QPointF(frame.left() + arm + 8, frame.top() - 6), QPointF(frame.right() - arm - 8, frame.top() - 6))
+        painter.drawLine(QPointF(frame.right() - arm - 8, frame.bottom() + 6), QPointF(frame.left() + arm + 8, frame.bottom() + 6))
+        self._chip(painter, inner, fade, f"KRIS  \u00b7  {len(self.hits)} FOUND" if self.hits else "KRIS  \u00b7  SCANNING")
+
+    def _chip(self, painter, inner, fade, text):
+        font = QFont("Segoe UI", 8, QFont.Weight.Bold)
+        font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 1.4)
+        painter.setFont(font)
+        width = painter.fontMetrics().horizontalAdvance(text) + 22
+        screen = QGuiApplication.screenAt(self.geometry().center()) or QGuiApplication.primaryScreen()
+        above = inner.top() - 27
+        top = above if self.y() + above >= screen.geometry().top() else inner.top() + 8      # a maximised window
+        chip = QRectF(inner.center().x() - width / 2, top, width, 19)
+        painter.setPen(QPen(tint(0.85 * fade), 1))
+        painter.setBrush(QColor(7, 14, 18, int(225 * fade)))
+        painter.drawRoundedRect(chip, 9.5, 9.5)
+        painter.setPen(QColor(214, 255, 243, int(255 * fade)))
+        painter.drawText(chip, Qt.AlignmentFlag.AlignCenter, text)
+
+class Edge(Ghost):
+    """One side of the screen glow. Four thin windows, so the middle of your screen is never covered."""
+    def __init__(self, aura, side: str):
+        super().__init__()
+        self.aura, self.side = aura, side
+        self.timer.stop()
+
+    def paintEvent(self, event):
+        aura, now = self.aura, time.time()
+        fade = aura.strength()
+        flat = self.side in ("top", "bottom")
+        length, thick = (self.width(), self.height()) if flat else (self.height(), self.width())
+        painter = QPainter(self)
+        colour = aura.colour
+
+        def shade(alpha):
+            return QColor(colour.red(), colour.green(), colour.blue(), max(0, min(255, int(alpha * 255))))
+
+        def band(depth):                                   # a strip `depth` deep along the outer edge
+            return {"top": QRectF(0, 0, length, depth), "bottom": QRectF(0, thick - depth, length, depth),
+                    "left": QRectF(0, 0, depth, length), "right": QRectF(thick - depth, 0, depth, length)}[self.side]
+
+        inward = {"top": (0, 0, 0, thick), "bottom": (0, thick, 0, 0), "left": (0, 0, thick, 0), "right": (thick, 0, 0, 0)}[self.side]
+        glow = QLinearGradient(*inward)
+        breathe = 0.78 + 0.22 * math.sin(now * 2.2)
+        glow.setColorAt(0, shade(0.42 * fade * breathe))
+        glow.setColorAt(0.45, shade(0.12 * fade * breathe))
+        glow.setColorAt(1, shade(0))
+        painter.fillRect(self.rect(), glow)
+
+        width, height = aura.width, aura.height            # two lights that run clockwise round the screen
+        start = {"top": 0, "right": width, "bottom": width + height, "left": 2 * width + height}[self.side]
+        total, reach = 2 * (width + height), 260
+        for offset in (0.0, 0.5):
+            head = ((now * 0.16 + offset) % 1) * total
+            for place in (head - total, head, head + total):
+                local = place - start
+                if not -reach < local < length + reach:
+                    continue
+                along = local if self.side in ("top", "right") else length - local
+                ends = (along - reach, 0, along + reach, 0) if flat else (0, along - reach, 0, along + reach)
+                for depth, strength in ((3, 1.0), (9, 0.32)):
+                    light = QLinearGradient(*ends)
+                    light.setColorAt(0, shade(0))
+                    light.setColorAt(0.5, shade(strength * fade))
+                    light.setColorAt(1, shade(0))
+                    painter.fillRect(band(depth), light)
+
+class Aura(QObject):
+    """A glow round the edges of the screen, so it is always plain that Kris is at work."""
+    THICK = 18
+
+    def __init__(self):
+        super().__init__()
+        self.colour, self.begun, self.ending = QColor(ACCENT), 0.0, 0.0
+        self.width = self.height = 0
+        self.strips = [Edge(self, side) for side in ("top", "right", "bottom", "left")]
+        self.timer = QTimer(self)
+        self.timer.setInterval(33)
+        self.timer.timeout.connect(self.step)
+
+    def isVisible(self) -> bool:
+        return self.strips[0].isVisible()
+
+    def start(self, at: QPoint = None):
+        screen = QGuiApplication.screenAt(at or QCursor.pos()) or QGuiApplication.primaryScreen()
+        g, t = screen.geometry(), self.THICK
+        self.width, self.height = g.width(), g.height()
+        places = (QRect(g.x(), g.y(), g.width(), t), QRect(g.x() + g.width() - t, g.y(), t, g.height()),
+                  QRect(g.x(), g.y() + g.height() - t, g.width(), t), QRect(g.x(), g.y(), t, g.height()))
+        if not self.isVisible():
+            self.begun = time.time()
+        self.colour, self.ending = QColor(ACCENT), 0.0
+        for strip, place in zip(self.strips, places):
+            strip.setGeometry(place)
+            strip.show()
+            strip.raise_()
+        self.timer.start()
+
+    def feel(self, colour: str = ""):
+        self.colour = QColor(colour) if colour else QColor(ACCENT)
+
+    def finish(self, colour: str = "", after: float = 0.9):
+        if self.isVisible():
+            self.feel(colour)
+            self.ending = time.time() + after
+
+    def strength(self) -> float:
+        now = time.time()
+        fade = min(1.0, (now - self.begun) / 0.45)
+        return fade * max(0.0, 1 - (now - self.ending) / 0.6) if self.ending and now > self.ending else fade
+
+    def stop_now(self):
+        self.timer.stop()
+        for strip in self.strips:
+            strip.hide()
+
+    def step(self):
+        if self.ending and time.time() > self.ending + 0.6:
+            return self.stop_now()
+        for strip in self.strips:
+            strip.update()
 
 def beside(size: tuple, anchor: QPoint, avoid: QRect = None) -> QPoint:
     """Where to put a window of `size` next to a point, on screen and clear of `avoid`."""
