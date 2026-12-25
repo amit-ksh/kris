@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en" data-mode="night">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kris · Vrindavan</title>
+<link rel="icon" href="mark.svg">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&family=Tiro+Devanagari+Hindi&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="kit.css"><link rel="stylesheet" href="grove.css">
+<style>
+.nav{position:fixed;z-index:20;top:14px;left:50%;transform:translateX(-50%);width:min(900px,calc(100% - 24px));display:flex;align-items:center;gap:16px;padding:9px 10px 9px 16px;border-radius:16px}
+.logo{display:flex;align-items:center;gap:10px;text-decoration:none;font:700 17px var(--fb);margin-right:auto}.logo .orb{width:24px;height:24px}
+.links{display:flex;gap:20px;font-size:13.5px}.links a{text-decoration:none;color:var(--mut)}.links a:hover{color:var(--ink)}
+section{padding:100px 0}
+.head{text-align:center;margin-bottom:46px}.head h2{font-size:clamp(38px,5.4vw,66px)}.head p{color:var(--mut);max-width:520px;margin:12px auto 0}
+.tag{display:inline-flex;gap:8px;align-items:center;font-size:12.5px;font-weight:600;padding:5px 12px 5px 8px;border-radius:99px;border:1px solid var(--line);background:var(--key);color:var(--mut)}
+footer{text-align:center;font-size:12.5px;color:var(--mut);padding:30px 20px 46px}
+@media (max-width:760px){.links,.nav .seg{display:none}section{padding:70px 0}}
+
+body{background:var(--bg)}
+.hero{position:relative;min-height:1290px;padding-top:132px;overflow:hidden;text-align:center}
+html:not([data-mode=day]) .hero{background:#0C1A20}
+#grove{position:absolute;left:0;bottom:0;width:100%;height:990px;-webkit-mask:linear-gradient(transparent,#000 26%,#000 88%,transparent);mask:linear-gradient(transparent,#000 26%,#000 88%,transparent)}
+.hero .wrap{position:relative}
+.hero h1{font-size:clamp(56px,8.4vw,112px);letter-spacing:-.028em}.hero h1 i{display:block}
+.hero h1 b{font-weight:400;background:linear-gradient(100deg,#7cc4ff,#3DD6B5 50%,#d5ffd9);-webkit-background-clip:text;background-clip:text;color:transparent}
+[data-mode=day] .hero h1 b{background-image:linear-gradient(100deg,#2F8FE0,#0f9f8a)}
+.sub{color:var(--mut);max-width:500px;margin:18px auto 26px;font-size:17px}
+#app{margin-top:170px;scroll-margin-top:110px}
+.hint{display:inline-block;margin-top:16px;font-size:12.5px;padding:7px 16px;border-radius:99px;background:color-mix(in srgb,var(--bg) 86%,transparent);border:1px solid var(--line)}
+.bento{display:grid;grid-template-columns:repeat(6,1fr);gap:20px}
+.bento>div{grid-column:span 2;padding:26px;overflow:hidden}.bento>.w{grid-column:span 3}
+.bento h3{font:400 30px var(--fd);margin:18px 0 6px}.bento p{color:var(--mut)}
+@media (max-width:860px){.bento>div,.bento>.w{grid-column:span 6}}
+</style>
+</head>
+<body>
+<nav class="nav surface"><a class="logo" href="index.html"><span class="orb"></span>Kris</a><div class="links"><a href="#app">The app</a><a href="#kit">Components</a><a href="system.html">Design system</a><a href="../docs/architecture.html">Architecture</a></div><div class="seg" id="mode" role="group" aria-label="Appearance" style="width:130px"><button class="on" data-m="night">Night</button><button data-m="day">Day</button></div><a class="b primary sm" href="#app">Try the bar</a></nav>
+<header class="hero"><canvas id="grove" role="img" aria-label="A moonlit grove with a waterfall"></canvas><div class="wrap">
+  <span class="tag"><span class="orb" style="width:14px;height:14px"></span>Your desktop saarthi, for Windows and macOS</span>
+  <h1><i>Say it once.</i>Let it <b>flow.</b></h1>
+  <p class="sub">One keystroke. Speak or type in Hindi or English, and Kris carries the task to the end on your computer.</p>
+  <div class="btns" style="justify-content:center"><a class="b primary lg" href="#app">Try the command bar</a><a class="b ghost lg" href="system.html">Design system</a></div>
+  <div id="app"><div data-kit="palette"></div><p class="hint">This works: type, use ↑ ↓, press Enter. It is a simulation and touches nothing on your computer.</p></div>
+</div></header>
+<section><div class="wrap"><div class="head"><h2>Calm on top. <i>Precise underneath.</i></h2></div><div class="bento">
+  <div class="surface w"><span class="ico" style="--c:#f43f5e;width:44px;height:44px;border-radius:13px" data-feat="mic"></span><h3>Speak how you speak</h3><p>Hindi, English or both. No commands to memorise.</p></div>
+  <div class="surface w"><span class="ico" style="--c:#10b981;width:44px;height:44px;border-radius:13px" data-feat="search"></span><h3>It sees what you see</h3><p>Kris reads the open window and works with the real buttons and fields.</p></div>
+  <div class="surface "><span class="ico" style="--c:#f59e0b;width:44px;height:44px;border-radius:13px" data-feat="shield"></span><h3>Asks first</h3><p>Sending, deleting and moving wait for you.</p></div>
+  <div class="surface "><span class="ico" style="--c:#8b5cf6;width:44px;height:44px;border-radius:13px" data-feat="clock"></span><h3>Stops instantly</h3><p>One key halts it before the next action.</p></div>
+  <div class="surface "><span class="ico" style="--c:#3b82f6;width:44px;height:44px;border-radius:13px" data-feat="key"></span><h3>Sarvam or your own</h3><p>Sarvam by default, or connect your own agent.</p></div>
+</div></div></section>
+<section id="kit" style="padding-top:0"><div class="wrap"><div class="head"><h2><i>Every surface,</i> considered.</h2><p>Solid fills, thin lines and clear type.</p></div><div class="grid"><div data-kit="approval"></div><div data-kit="settings"></div><div data-kit="signin"></div></div>
+<div class="grid" style="margin-top:20px"><div data-kit="buttons"></div><div data-kit="bar"></div><div data-kit="toasts"></div></div></div></section>
+<section class="center"><div class="wrap"><h2 style="font-size:clamp(40px,6vw,76px)"><i>Kaam bahe, paani jaisa.</i></h2><p class="mut" style="margin-top:14px">Runs from source on Windows. The macOS version is not tested yet.</p></div></section>
+<footer>Kris · Vrindavan · Sample data · Built for the Sarvam Year-End Hackathon</footer>
+<script src="kit.js"></script>
+<script src="grove.js"></script><script>addEventListener("DOMContentLoaded",()=>{const map={mic:"M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3",search:"M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4",shield:"M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z",clock:"M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4l3 2",key:"M8 11a4 4 0 1 0 0 .1M11 13l8 8M16 18l2-2"};
+document.querySelectorAll("[data-feat]").forEach(e=>e.innerHTML=`<svg style="width:22px;height:22px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="${map[e.dataset.feat]}"/></svg>`)})</script><script>
+document.getElementById("mode").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;document.documentElement.dataset.mode=b.dataset.m;try{localStorage.krisMode=b.dataset.m}catch{};dispatchEvent(new Event("modechange"))});
+try{const m=localStorage.krisMode||new URLSearchParams(location.search).get("mode");if(m==="day")addEventListener("DOMContentLoaded",()=>document.querySelector('[data-m="day"]').click())}catch{}
+</script>
+</body>
+</html>

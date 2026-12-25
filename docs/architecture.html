@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en" data-mode="night">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kris architecture</title>
+<link rel="icon" href="../design/mark.svg">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../design/kit.css"><link rel="stylesheet" href="../design/grove.css">
+<style>
+.wrap{max-width:1220px}
+header{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;padding-top:26px}
+.logo{display:flex;gap:10px;align-items:center;font-weight:700;text-decoration:none}
+h1{font-size:clamp(40px,6vw,72px);margin:40px 0 8px}h2{font-size:clamp(30px,4vw,44px);margin:80px 0 8px}
+.sub{color:var(--mut);max-width:720px;margin-bottom:24px}
+.player{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:16px}.player p{flex:1;min-width:240px}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:20px;align-items:start}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r)}
+.map{position:relative;width:840px;height:620px;margin:0 auto}
+.map svg{position:absolute;inset:0;pointer-events:none}
+.map path{fill:none;stroke:var(--line-2);stroke-width:1.5;transition:stroke .3s}
+.map path.hot{stroke:var(--acc);stroke-width:2.5;stroke-dasharray:8 6;animation:flow .6s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-14}}
+.zone{position:absolute;border:1px dashed var(--line);border-radius:14px}.zone span{position:absolute;top:-10px;left:14px;background:var(--bg);padding:0 8px;font-size:11px;font-weight:600;color:var(--mut)}
+.node{position:absolute;width:150px;height:60px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:600 13.5px var(--fb);line-height:1.25;cursor:pointer;transition:transform .2s,border-color .2s,background .2s}
+.node small{display:block;font-weight:400;font-size:11px;color:var(--mut)}
+.node:hover,.node:focus-visible{border-color:var(--acc);outline:none;transform:translateY(-2px)}
+.node.sel{border-color:var(--acc)}.node.hot{background:var(--sel);border-color:var(--acc);transform:scale(1.05)}
+#detail{position:sticky;top:16px;min-height:220px;padding:20px}#detail h3{font:400 28px var(--fd);margin:2px 0 8px}#detail li{margin-left:18px}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:11px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--mut);font-weight:500}
+.lane{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}.lane .surface{padding:18px}.lane b{display:block;font:400 24px var(--fd);margin-bottom:4px}
+footer{padding:60px 0 40px;color:var(--mut);font-size:12.5px}
+@media (max-width:1100px){.cols{grid-template-columns:1fr}#detail{position:static}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><a class="logo" href="../design/index.html"><span class="orb"></span>Kris</a><div class="btns"><a class="b ghost" href="../design/index.html">Landing</a><a class="b ghost" href="../design/system.html">Design system</a></div></header>
+<h1>How Kris <i>is built</i></h1>
+<p class="sub">This is the code as it stands. Click a block for details, or play a task to watch it move through the system.</p>
+<div class="player"><button class="b primary" id="play">▶ Play a task</button><button class="b ghost" id="next">Step →</button><p id="caption" role="status">“Priya ko invoice bhej do”</p></div>
+<div class="cols"><div class="scroll"><div class="map" id="map"><svg id="wires" width="840" height="620" aria-hidden="true"></svg></div></div><aside class="surface" id="detail" aria-live="polite"></aside></div>
+
+<h2>One turn of <i>the loop</i></h2><p class="sub">One action at a time, each checked before it runs.</p>
+<div class="lane">
+  <div class="surface"><b>1 · Look</b>The target window becomes a numbered list of elements.</div>
+  <div class="surface"><b>2 · Think</b>The model gets the task, history and tools, and picks one.</div>
+  <div class="surface"><b>3 · Check</b>Plain code says allow, ask or refuse.</div>
+  <div class="surface"><b>4 · Act</b>A ring shows the target, then the click or typing happens.</div>
+  <div class="surface"><b>5 · Verify</b>The new screen goes back. Repeat until finished.</div>
+</div>
+
+<h2>Providers <i>and limits</i></h2>
+<div style="overflow-x:auto"><table><tr><th></th><th>Sarvam, the default</th><th>Your own agent</th></tr>
+<tr><td>Endpoint</td><td>api.sarvam.ai/v2</td><td>Any OpenAI-compatible server</td></tr>
+<tr><td>Models</td><td>sarvam-105b, gemma4 for screenshots</td><td>Yours, with tool calling</td></tr>
+<tr><td>Key</td><td>System keychain or SARVAM_API_KEY</td><td>System keychain, optional for local</td></tr>
+<tr><td>Daily limits</td><td>40 tasks, 400 requests, 400,000 tokens. Editable, counted on this computer</td><td>None. The step limit still applies</td></tr></table></div>
+
+<h2>The safety <i>gate</i></h2>
+<div class="lane">
+  <div class="surface"><b>Refuse</b>Password, OTP and card fields. Banking pages. Shells, terminals and REPLs.</div>
+  <div class="surface"><b>Ask</b>Send, pay, delete, submit. Moving files. Replacing text already there. Enter in chat or mail. Using the browser address bar.</div>
+  <div class="surface"><b>Allow</b>Reading, opening apps, scrolling, listing files and other ordinary actions.</div>
+</div>
+<p class="sub" style="margin-top:16px">Limits: an icon-only or oddly named button can slip past label matching, and a terminal inside another app is not recognised.</p>
+
+<h2>What leaves <i>your computer</i></h2>
+<div style="overflow-x:auto"><table><tr><th>Data</th><th>When</th><th>Goes to</th></tr>
+<tr><td>Task, element names and values of the target window</td><td>Each step</td><td>Chat provider</td></tr>
+<tr><td>File names in listed folders</td><td>File tasks</td><td>Chat provider</td></tr>
+<tr><td>Screenshot of that window only, passwords blacked out</td><td>If needed and allowed</td><td>Vision model</td></tr>
+<tr><td>Recorded audio</td><td>Between the two mic clicks, or while the shortcut is held</td><td>Sarvam speech-to-text</td></tr>
+<tr><td>Selected text</td><td>Only when you pick an action, or a task refers to it</td><td>Sarvam translation or your chat provider</td></tr>
+<tr><td>Result text</td><td>Spoken replies on</td><td>Sarvam text-to-speech</td></tr></table></div>
+
+<h2>Tested <i>and not</i></h2>
+<div class="lane">
+  <div class="surface"><b>Tested</b>41 offline tests, 35 window checks and a click-through of the packaged app. Live runs with Sarvam on a practice form, Calculator, a practice mail page in Edge, sign-in, voice from a generated sentence and two own-agent setups. The packaged Windows app.</div>
+  <div class="surface"><b>Not tested</b>macOS on a Mac. Speech from a real microphone. A signed-in mail account. Ollama or LM Studio.</div>
+</div>
+<footer>Kris · Built with Sarvam AI</footer>
+</div>
+<script>
+const W=150,H=60,map=document.getElementById("map"),wires=document.getElementById("wires"),$=i=>document.getElementById(i);
+[["You",15,20,810,90],["Kris on your computer",15,140,625,460],["AI services",655,140,170,460]].forEach(([t,x,y,w,h])=>map.insertAdjacentHTML("afterbegin",`<div class="zone" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px"><span>${t}</span></div>`));
+const N={user:[250,35,"You","voice or text",["Speak or type a task","Approve, decline, answer or stop"]],
+ ui:[250,170,"Interface","bar · steps · cards",["HTML inside QtWebEngine","Sign-in, ask, live steps, approvals, history, settings","Model text is always escaped"]],
+ shell:[470,170,"Shell","main.py",["Window, tray, global hotkeys","Highlight ring and compact pill","Bridge between interface and agent"]],
+ voice:[470,270,"Voice","voice.py",["Push-to-talk, up to 29 seconds","Spoken replies"]],
+ agent:[470,370,"Agent loop","agent.py",["One tool call per turn","Step limit, repeat detection, instant stop","Corrections apply before the next action","Only the newest screen is sent"]],
+ safe:[250,370,"Safety gate","safety.py",["Allow, ask or refuse","Code, not the model"]],
+ tools:[250,480,"Tools","screen · files",["get_screen, click, type_text, press_keys, scroll, open_app","list_files, move_files, delete_files","No shell tool"]],
+ plat:[40,480,"Platform","Windows · macOS",["UI Automation on Windows","Accessibility API on macOS (untested)","Screenshots of the target window only"]],
+ files:[40,370,"Files","inside user folders",["Never overwrites","Deletes go to the Recycle Bin","Moves can be undone"]],
+ store:[40,170,"Storage","keys · limits",["Keys in the system keychain","Settings, history and usage on disk"]],
+ sv:[665,270,"Sarvam voice","saaras · bulbul",["saaras:v4 speech to text","bulbul:v3 text to speech"]],
+ llm:[665,370,"Sarvam chat","sarvam-105b",["The default provider","gemma4 reads screenshots","Daily limits apply"]],
+ own:[665,480,"Your agent","OpenAI-compatible",["Local (Ollama, LM Studio) or hosted","https required unless localhost"]]};
+for(const [id,[x,y,t,s]] of Object.entries(N))map.insertAdjacentHTML("beforeend",`<button class="node" id="n-${id}" style="left:${x}px;top:${y}px">${t}<small>${s}</small></button>`);
+/* each wire is routed so it never crosses a block */
+const E={"user-ui":"M325 95V170","ui-shell":"M400 200H470","shell-voice":"M545 230V270","shell-store":"M470 188C440 140 230 130 115 170","voice-sv":"M620 300H665",
+ "shell-agent":"M620 205C655 230 655 360 600 370","agent-llm":"M620 400H665","agent-own":"M590 430C610 505 635 510 665 510","agent-safe":"M470 400H400","safe-tools":"M325 430V480","tools-plat":"M250 510H190","tools-files":"M250 495C215 480 215 420 190 400","plat-agent":"M115 540C130 590 520 590 545 430"};
+wires.innerHTML=Object.entries(E).map(([k,d])=>`<path id="e-${k}" d="${d}"/>`).join("");
+function show(id){const [,,t,s,d]=N[id];$("detail").innerHTML=`<p class="group" style="padding:0">${s}</p><h3>${t}</h3><ul>${d.map(x=>`<li>${x}</li>`).join("")}</ul>`;document.querySelectorAll(".node").forEach(n=>n.classList.toggle("sel",n.id==="n-"+id))}
+const STEPS=[["You ask out loud.",["user","ui"],["user-ui"]],["Speech becomes text.",["shell","voice","sv"],["shell-voice","voice-sv"]],["The agent starts, with your key and limits.",["shell","agent","store"],["shell-agent","shell-store"]],
+ ["The window is read as a list of elements.",["plat","agent"],["plat-agent"]],["The model picks the next action.",["agent","llm"],["agent-llm"]],["The gate sees “Send” and asks you.",["agent","safe","ui","user"],["agent-safe","ui-shell","user-ui"]],
+ ["You approve. The click happens.",["safe","tools","plat"],["safe-tools","tools-plat"]],["The result is checked and spoken.",["agent","voice","sv"],["agent-llm","voice-sv"]]];
+let at=-1,timer=0;
+function step(i){at=i;const [t,n,e]=STEPS[i];$("caption").textContent=`${i+1}/${STEPS.length} · ${t}`;document.querySelectorAll(".node").forEach(x=>x.classList.toggle("hot",n.includes(x.id.slice(2))));wires.querySelectorAll("path").forEach(p=>p.classList.toggle("hot",e.includes(p.id.slice(2))))}
+function halt(){clearInterval(timer);timer=0;$("play").textContent="▶ Play a task"}
+$("play").onclick=()=>{if(timer)return halt();$("play").textContent="❚❚ Pause";step(at>=STEPS.length-1?0:at+1);timer=setInterval(()=>at<STEPS.length-1?step(at+1):halt(),1800)};
+$("next").onclick=()=>{halt();step((at+1)%STEPS.length)};
+map.addEventListener("click",e=>{const n=e.target.closest(".node");if(n)show(n.id.slice(2))});show("agent");
+</script>
+</body>
+</html>

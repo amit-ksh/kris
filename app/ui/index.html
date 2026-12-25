@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en" data-mode="night">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' qrc:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:">
+<title>Kris</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="win" role="application" aria-label="Kris">
+  <header id="head">
+    <span class="mark" id="mark"></span>
+    <div id="slot"></div>
+    <nav id="tabs">
+      <button data-go="home" aria-label="Ask" title="Ask"><svg viewBox="0 0 24 24"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4"/></svg></button>
+      <button data-go="history" aria-label="History" title="History (Ctrl H)"><svg viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4l3 2"/></svg></button>
+      <button data-go="settings" aria-label="Settings" title="Settings (Ctrl ,)"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM9 14.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5z"/></svg></button>
+    </nav>
+    <button class="x" id="close" aria-label="Hide Kris" title="Hide (Esc)"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button>
+  </header>
+  <main id="view"></main>
+  <div id="toasts" aria-live="polite"></div>
+  <footer id="foot"><span class="state" id="state"><i></i><span>Ready</span></span><span class="chip" id="chip"></span><span class="keys" id="keys"></span></footer>
+</div>
+<div id="pill" hidden>
+  <span class="mark thinking"></span><p id="pilltext">Working…</p><span class="beats" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+  <button class="b sm" id="pillfix">Correct</button><button class="b danger sm" id="pillstop">Stop</button>
+</div>
+<script src="qrc:///qtwebchannel/qwebchannel.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

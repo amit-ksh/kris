@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en" data-mode="night">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kris · Vrindavan design system</title>
+<link rel="icon" href="mark.svg">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&family=Tiro+Devanagari+Hindi&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="kit.css"><link rel="stylesheet" href="grove.css">
+<style>
+.nav{position:fixed;z-index:20;top:14px;left:50%;transform:translateX(-50%);width:min(900px,calc(100% - 24px));display:flex;align-items:center;gap:16px;padding:9px 10px 9px 16px;border-radius:16px}
+.logo{display:flex;align-items:center;gap:10px;text-decoration:none;font:700 17px var(--fb);margin-right:auto}.logo .orb{width:24px;height:24px}
+.links{display:flex;gap:20px;font-size:13.5px}.links a{text-decoration:none;color:var(--mut)}.links a:hover{color:var(--ink)}
+section{padding:100px 0}
+.head{text-align:center;margin-bottom:46px}.head h2{font-size:clamp(38px,5.4vw,66px)}.head p{color:var(--mut);max-width:520px;margin:12px auto 0}
+.tag{display:inline-flex;gap:8px;align-items:center;font-size:12.5px;font-weight:600;padding:5px 12px 5px 8px;border-radius:99px;border:1px solid var(--line);background:var(--key);color:var(--mut)}
+footer{text-align:center;font-size:12.5px;color:var(--mut);padding:30px 20px 46px}
+@media (max-width:760px){.links,.nav .seg{display:none}section{padding:70px 0}}
+
+.ds{padding-top:120px}.ds h1{font-size:clamp(60px,11vw,140px)}
+.ds section{padding:56px 0}.ds h2{font-size:clamp(34px,4.6vw,56px);margin-bottom:22px}
+.sws{overflow:hidden}.sws i{display:block;height:100px}.sws p{padding:12px 14px;font-size:13px}
+.sgrid{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}
+.big{font-family:var(--fd);font-size:clamp(40px,6vw,80px);line-height:1.15}</style>
+</head>
+<body>
+<nav class="nav surface"><a class="logo" href="index.html"><span class="orb"></span>Kris</a><div class="links"><a href="#app">The app</a><a href="#kit">Components</a><a href="index.html">Landing page</a></div><div class="seg" id="mode" role="group" aria-label="Appearance" style="width:130px"><button class="on" data-m="night">Night</button><button data-m="day">Day</button></div><a class="b primary sm" href="#app">Try the bar</a></nav>
+<main class="wrap ds">
+<h1>Vrindavan <span lang="hi" style="font-size:.34em;color:var(--mut)">वृन्दावन</span></h1><p class="mut" style="font-size:19px;max-width:600px">The grove at night, and by day. Flat, quiet panels over nature, with the precision of a command tool.</p>
+<section><h2>Mark</h2><div class="sgrid"><div class="surface pad center"><img src="mark.svg" alt="Kris peacock feather mark" width="120" style="margin:auto"></div><div class="surface pad center" style="display:grid;place-items:center"><span class="logo" style="font-size:44px;margin:0"><span class="orb" style="width:56px;height:56px"></span>Kris</span></div><div class="surface pad" style="display:flex;gap:18px;align-items:end;justify-content:center"><img src="mark.svg" alt="" width="48"><img src="mark.svg" alt="" width="32"><img src="mark.svg" alt="" width="16"></div></div><p class="mut" style="margin-top:14px">A peacock feather in four flat shapes: vane, ring, notched eye and stem. It sways gently and stays readable at 16px.</p></section>
+<section><h2>Colour</h2><div class="sgrid"><div class="surface sws"><i style="background:#05100F"></i><p><b>Grove night</b><br><span class="mut">#05100F · page, night</span></p></div><div class="surface sws"><i style="background:#F7FAF8"></i><p><b>Cloud</b><br><span class="mut">#F7FAF8 · page, day</span></p></div><div class="surface sws"><i style="background:#3DD6B5"></i><p><b>Moonleaf</b><br><span class="mut">#3DD6B5 · accent</span></p></div><div class="surface sws"><i style="background:#2F8FE0"></i><p><b>Yamuna</b><br><span class="mut">#2F8FE0 · gradient start</span></p></div><div class="surface sws"><i style="background:#B9F6C9"></i><p><b>Spray</b><br><span class="mut">#B9F6C9 · gradient end</span></p></div><div class="surface sws"><i style="background:#F43F5E"></i><p><b>Coral</b><br><span class="mut">#F43F5E · voice</span></p></div><div class="surface sws"><i style="background:#F59E0B"></i><p><b>Amber</b><br><span class="mut">#F59E0B · needs you</span></p></div></div></section>
+<section><h2>Type</h2><p class="big">Aap boliye. Kris kar dega.</p><p lang="hi" style="font-size:30px;margin:8px 0 20px">आप बोलिए, क्रिस कर देगा।</p><div class="surface pad"><div class="set"><span class="t">Instrument Serif</span><span class="mut">Headlines, italic for the first line</span></div><div class="set"><span class="t">Inter 400 and 500</span><span class="mut">Everything you operate</span></div><div class="set"><span class="t">17px</span><span class="mut">Palette input</span></div><div class="set"><span class="t">12.5px</span><span class="mut">Secondary line in rows</span></div></div></section>
+<section id="app"><h2>Command palette</h2><div data-kit="palette"></div></section>
+<section id="kit"><h2>Components</h2><div class="grid"><div data-kit="approval"></div><div data-kit="settings"></div><div data-kit="signin"></div></div>
+<div class="grid" style="margin-top:20px"><div data-kit="buttons"></div><div data-kit="bar"></div><div data-kit="toasts"></div></div></section>
+<section><h2>Depth and rules</h2><div class="surface pad"><div class="set"><span class="t">Surface</span><span class="mut">Solid fill with a 1px line. No blur, no glow</span></div><div class="set"><span class="t">Shadow</span><span class="mut">One soft shadow, only under the floating command bar</span></div><div class="set"><span class="t">Selection</span><span class="mut">A slightly lighter row</span></div><div class="set"><span class="t">Keys</span><span class="mut">Every shortcut shown as a key cap</span></div><div class="set"><span class="t">Motion</span><span class="mut">120ms press, 600ms progress</span></div></div></section>
+</main><footer>Kris · Vrindavan design system · Sample data</footer>
+<script src="kit.js"></script>
+<script>
+document.getElementById("mode").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;document.documentElement.dataset.mode=b.dataset.m;try{localStorage.krisMode=b.dataset.m}catch{};dispatchEvent(new Event("modechange"))});
+try{const m=localStorage.krisMode||new URLSearchParams(location.search).get("mode");if(m==="day")addEventListener("DOMContentLoaded",()=>document.querySelector('[data-m="day"]').click())}catch{}
+</script>
+</body>
+</html>

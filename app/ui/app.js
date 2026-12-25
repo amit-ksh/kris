@@ -1,0 +1,288 @@
+/* Kris interface. Everything from the model or the screen is inserted as escaped text only. */
+(()=>{
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const P={folder:"M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",mail:"M4 6h16v12H4zM4 7l8 6 8-6",form:"M7 3h10v18H7zM10 8h4M10 12h4M10 16h2",search:"M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4",image:"M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4",note:"M5 4h14v16H5zM8 9h8M8 13h8M8 17h5",mic:"M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3",key:"M8 11a4 4 0 1 0 0 .1M11 13l8 8M16 18l2-2",term:"M4 5h16v14H4zM8 10l3 2-3 2M13 15h4",play:"M8 5l11 7-11 7z",shield:"M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z",globe:"M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM4 12h16M12 4c2.5 2.5 2.5 13.5 0 16M12 4c-2.5 2.5-2.5 13.5 0 16",spark:"M12 4l1.8 6.2L20 12l-6.2 1.8L12 20l-1.8-6.2L4 12l6.2-1.8z",lines:"M5 7h14M5 12h14M5 17h9",plug:"M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"};
+const svg=n=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${P[n]}"/></svg>`;
+const ico=(n,c)=>`<span class="ico" style="--c:${c}">${svg(n)}</span>`;
+const tick=`<svg viewBox="0 0 24 24"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg>`;
+const dark=matchMedia("(prefers-color-scheme: dark)");
+function paint(){const t=S?.settings.theme||"auto";document.documentElement.dataset.mode=t==="auto"?(dark.matches?"night":"day"):t}
+dark.addEventListener("change",paint);
+/* the window is only as tall as what is in it */
+let lastHeight=0;
+function fit(){if(document.body.classList.contains("compact"))return;const h=Math.ceil($("win").offsetHeight)+32;if(h>60&&h!==lastHeight){lastHeight=h;call("resize",{h})}}
+const title=text=>{$("slot").innerHTML=`<span class="title">${esc(text)}</span>`};
+const SUGGEST=[
+ ["Clean up Downloads","Downloads folder ki files ko type ke hisaab se folders mein rakho","folder","#3b82f6"],
+ ["Find a file","Documents mein meri resume file dhoondo","search","#10b981"],
+ ["Write in Notepad","Notepad kholo aur aaj ki to-do list likho","note","#06b6d4"],
+ ["Fill this form","Is window ka form bharo, submit mat karna","form","#8b5cf6"],
+ ["Organise photos","Pictures folder mein photos ko saal ke folders mein rakho","image","#f59e0b"],
+ ["Draft an email","Is window mein ek polite follow-up email likho","mail","#f43f5e"]];
+const COPIED=["Translate copied text","Whatever you last copied","globe","#14a38c"];
+let text=null;            // the translation or explanation being shown
+
+let api=null,S=null,view="",run=null,recording=false,micTimer=0;
+function micOff(){recording=false;clearTimeout(micTimer);const m=$("mic"),w=$("wave");if(m){m.classList.remove("rec");m.disabled=false}if(w)w.hidden=true}
+function cancelMic(){if(recording){micOff();mark();state("Ready");call("mic_cancel")}}
+const call=(name,data={})=>{if(name==="stop"&&run&&!run.result){state("Stopping…","wait");$("pilltext").textContent="Stopping…"}return new Promise(ok=>api.call(name,JSON.stringify(data),r=>ok(r?JSON.parse(r):null)))};
+
+function state(text,cls=""){const e=$("state");e.className="state "+cls;e.lastElementChild.textContent=text}
+function mark(cls=""){$("mark").className="mark "+cls}
+function toast(text,action){
+  const t=document.createElement("div");t.className="toast";t.innerHTML=`<span>${esc(text)}</span>`;
+  if(action){const b=document.createElement("button");b.className="b sm";b.textContent=action[0];b.onclick=()=>{action[1]();t.remove()};t.append(b)}
+  $("toasts").append(t);setTimeout(()=>{t.classList.add("out");setTimeout(()=>t.remove(),320)},action?12000:4000);
+}
+function burst(){
+  if(matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+  for(let i=0;i<14;i++){const f=document.createElement("i"),a=i/14*6.283;f.className="burst";f.style.cssText=`left:${innerWidth/2}px;top:${innerHeight*.6}px;--x:${Math.cos(a)*(90+i%3*50)}px;--y:${Math.sin(a)*(60+i%4*30)-40}px;--r:${i*47}deg`;document.body.append(f);setTimeout(()=>f.remove(),950)}
+}
+
+function show(name){
+  cancelMic();
+  view=name;
+  document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.go===name||(name==="run"&&b.dataset.go==="home")));
+  $("tabs").hidden=!S.signed_in;
+  $("chip").textContent=!S.signed_in?"":S.signed_in==="demo"?"Demo mode":S.settings.provider==="custom"?"Your agent · "+S.settings.custom.model:"Sarvam";
+  $("slot").innerHTML="";
+  $("view").innerHTML=`<div class="view"></div>`;
+  ({welcome,home,run:drawRun,history,settings,text:drawText})[name]($("view").firstChild);
+  $("keys").innerHTML=name==="run"&&run&&!run.result?"Stop <kbd>esc</kbd>":name==="home"?(S.voice?"Hold <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>K</kbd> to talk&nbsp;&nbsp; ":"")+"Run <kbd>↵</kbd>":"Show or hide <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>K</kbd>";
+}
+
+/* ---------- sign in ---------- */
+function welcome(el,mode="choose",error=""){
+  title("");
+  const opt=(m,i,c,t,s)=>`<button class="item" data-way="${m}">${ico(i,c)}<span class="t">${t}<small>${s}</small></span><span class="chev"></span></button>`;
+  let head="",body="";
+  if(mode==="choose"){head=`<h2>Welcome to Kris</h2><p class="sub">Namaste. How would you like to start?</p>`;body=`<div class="box stagger">
+    ${opt("key","key","#14a38c","Use my Sarvam API key","Recommended. Stored in your system keychain")}
+    ${S.env_key?opt("env","term","#0a84ff","Use SARVAM_API_KEY","Found in your environment or .env file"):""}
+    ${opt("custom","plug","#a259e6","Connect my own agent","Any OpenAI-compatible model, local or hosted")}
+    ${opt("demo","play","#f08c00","Explore the demo","Practice files only. No key needed")}</div>`}
+  if(mode==="key"){head=`<h2>Your Sarvam key</h2><p class="sub">It is kept in your system keychain.</p>`;body=`<form><input class="field" id="k" type="password" autocomplete="off" placeholder="Paste your API key" aria-label="API key"><button class="b primary wide" id="go">Verify and continue</button></form>
+    <p class="fine"><a class="link" data-open="keys">Get a key from the Sarvam dashboard ↗</a></p>`}
+  if(mode==="custom"){const c=S.settings.custom;head=`<h2>Your own agent</h2><p class="sub">Tasks and the text on screen are sent to this server.</p>`;body=`<form>
+    <label class="lbl" for="u">Server address</label><input class="field" id="u" value="${esc(c.base_url)}" placeholder="http://localhost:11434/v1">
+    <label class="lbl" for="m">Model name (it must support tool calling)</label><input class="field" id="m" value="${esc(c.model)}" placeholder="llama3.1">
+    <label class="lbl" for="ck">API key (leave empty for a local server)</label><input class="field" id="ck" type="password" autocomplete="off">
+    <div class="box"><div class="set"><span class="t">Model can read screenshots</span><button type="button" class="sw" id="vis" role="switch" aria-checked="${c.vision}" aria-label="Model can read screenshots"></button></div></div>
+    <button class="b primary wide" id="go">Test and connect</button></form>`}
+  el.innerHTML=`<div class="welcome"><div class="appicon"></div>${head}${body}${error?`<p class="error">✕ ${esc(error)}</p>`:""}${mode!=="choose"?`<button class="b sm back" data-way="choose">Back</button>`:""}</div>`;
+  el.onclick=e=>{const m=e.target.closest("[data-way]");
+    if(e.target.closest("#vis")){const v=e.target.closest("#vis");v.setAttribute("aria-checked",v.getAttribute("aria-checked")!=="true");return}
+    if(e.target.closest("[data-open]"))return call("open_keys");
+    if(!m)return;const v=m.dataset.way;
+    if(v==="env"||v==="demo"){m.disabled=true;call("signin",{mode:v})}else welcome(el,v)};
+  const f=el.querySelector("form");
+  if(f){f.querySelector("input").focus();f.onsubmit=e=>{e.preventDefault();const go=$("go");
+    const data=mode==="key"?{mode,key:$("k").value.trim()}:{mode,base_url:$("u").value.trim(),model:$("m").value.trim(),key:$("ck").value.trim(),vision:$("vis").getAttribute("aria-checked")==="true"};
+    if(mode==="key"&&!data.key){$("k").classList.add("shake");setTimeout(()=>$("k").classList.remove("shake"),450);return}
+    go.disabled=true;go.classList.add("loading");pending={el,mode};call("signin",data)}}
+}
+let pending=null;
+
+/* ---------- ask ---------- */
+let sel=-1,rows=[];
+function home(el){
+  $("slot").innerHTML=`<input id="q" placeholder="Ask Kris anything…" autocomplete="off" aria-label="Task" spellcheck="false">
+    <button class="icbtn" id="mic" aria-label="Speak your task" title="${S.voice?"Speak (click again when done)":"Voice needs a Sarvam key"}" ${S.voice?"":"disabled"}>${svg("mic")}</button>`;
+  const picked=S.selection||"",lang=()=>S.settings.translate_to;
+  const options=Object.entries(S.languages||{}).map(([code,name])=>`<option value="${esc(code)}" ${code===lang()?"selected":""}>${esc(name)}</option>`).join("");
+  el.innerHTML=`<div class="wave" id="wave" hidden>${"<i></i>".repeat(40)}</div>${picked?`<div class="selection"><span class="quote">${esc(picked)}</span><select class="field" id="lang" aria-label="Translate to">${options}</select><button class="x" id="dropsel" aria-label="Forget selected text" title="Forget selected text"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div>`:""}<p class="group" id="heading"></p><div class="list" id="list"></div>`;
+  const q=$("q"),demo=S.signed_in==="demo",DEMO="Downloads folder saaf kar do";
+  const glide=()=>{const hl=$("hl"),on=$("list").querySelectorAll(".item")[sel];if(!hl)return;
+    $("list").querySelectorAll(".item").forEach((b,i)=>{b.classList.toggle("on",i===sel);b.querySelector(".enter").hidden=i!==sel});
+    if(on){hl.style.opacity=1;hl.style.height=on.offsetHeight+"px";hl.style.transform=`translateY(${on.offsetTop}px)`;on.scrollIntoView({block:"nearest"})}else hl.style.opacity=0};
+  const draw=()=>{const typed=q.value.trim(),s=typed.toLowerCase();
+    if(demo){rows=[{task:DEMO,name:"Sort the practice Downloads folder",sub:"Real safety checks on throwaway files",icon:"folder",c:"#0a84ff"}];sel=0;$("heading").textContent="Demo"}
+    else{rows=SUGGEST.filter(x=>(x[0]+x[1]).toLowerCase().includes(s)).map(x=>({task:x[1],name:x[0],sub:x[1],icon:x[2],c:x[3]}));
+      const name=(S.languages||{})[lang()]||"Hindi";
+      const about=picked?[{action:"translate",name:"Translate to "+name,sub:"Selected text",icon:"globe",c:"#14a38c"},
+        {action:"explain",name:"Explain this",sub:"Selected text",icon:"spark",c:"#a259e6"},
+        {action:"summarise",name:"Summarise this",sub:"Selected text",icon:"lines",c:"#0a84ff"}]
+        :[{action:"translate",source:"clipboard",name:COPIED[0]+" to "+name,sub:COPIED[1],icon:COPIED[2],c:COPIED[3]}];
+      const matching=about.filter(r=>(r.name+r.sub).toLowerCase().includes(s));
+      rows=picked?(typed?matching.concat(rows):matching):rows.concat(matching);
+      if(typed){rows.unshift({task:typed,name:typed,sub:"Ask Kris",icon:"play",c:"#14a38c"});sel=0}
+      else sel=picked?0:-1;                         // an empty Enter never starts a task; reading your selection is safe
+      $("heading").textContent=typed?"Top hit":picked?"Selected text":"Suggestions"}
+    $("list").innerHTML=`<div class="hl" id="hl"></div>`+rows.map((r,i)=>`<button class="item" style="--i:${i}">${ico(r.icon,r.c)}<span class="t">${esc(r.name)}<small>${esc(r.sub)}</small></span><kbd class="enter" hidden>↵</kbd></button>`).join("");
+    glide()};
+  q.oninput=()=>{$("list").classList.remove("stagger");draw()};
+  q.onkeydown=e=>{if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();if(rows.length){const d=e.key==="ArrowDown"?1:-1;sel=sel<0?(d>0?0:rows.length-1):(sel+d+rows.length)%rows.length;glide()}}
+    if(e.key==="Enter"&&!e.ctrlKey){e.preventDefault();if(rows[sel])choose(rows[sel])}};
+  const at=e=>[...$("list").querySelectorAll(".item")].indexOf(e.target.closest(".item"));
+  $("list").onclick=e=>{const i=at(e);if(i>=0)choose(rows[i])};
+  if(picked){$("dropsel").onclick=()=>{S.selection="";call("forget_selection");show("home")};
+    $("lang").onchange=async e=>{S=await call("settings",{values:{translate_to:e.target.value}});draw();q.focus()}}
+  $("list").onpointermove=e=>{const i=at(e);if(i>=0&&i!==sel){sel=i;glide()}};
+  const finish=()=>{recording=false;clearTimeout(micTimer);$("mic").classList.remove("rec");$("mic").disabled=true;mark("thinking");state("Turning speech into text","busy");call("mic_stop")};
+  $("mic").onclick=()=>{if(recording)return finish();
+    recording=true;$("mic").classList.add("rec");$("wave").hidden=false;mark("listening");state("Listening. Click the mic when done","busy");
+    micTimer=setTimeout(finish,29000);call("mic_start")};
+  $("list").classList.add("stagger");draw();q.focus();
+}
+function level(v){const bars=document.querySelectorAll("#wave i");bars.forEach((b,i)=>{const mid=1-Math.abs(i-20)/22;b.style.height=4+v*30*mid*(.5+Math.random()*.7)+"px"})}
+
+/* ---------- running ---------- */
+function start(task){
+  if(!task||(run&&!run.result))return;
+  run={task,steps:[],notes:[],card:null,result:null,thinking:true,undo:false};mark("thinking");state("Working","busy");$("pilltext").textContent="Thinking…";
+  show("run");call("run",{task});
+}
+function drawRun(el){
+  if(!run)return home(el);
+  title(run.result?"Finished":"Working on it");
+  el.innerHTML=`<div class="task">${ico("play","#14a38c")}<span class="t">${esc(run.task)}${run.notes.map(n=>`<small>+ ${esc(n)}</small>`).join("")}</span>${run.result?"":`<button class="b sm danger" id="stop">Stop</button>`}</div><ul class="trail" id="trail"></ul><div id="live"></div>
+    ${run.result?"":`<form class="note" id="noteform"><input class="field" id="note" autocomplete="off" aria-label="Correct or add something" placeholder="Correct or add something while Kris works…"><button class="b sm">Send</button></form>`}`;
+  run.steps.forEach((s,i)=>step(i,s));live();
+  const s=$("stop");if(s)s.onclick=()=>call("stop");
+  const f=$("noteform");if(f)f.onsubmit=e=>{e.preventDefault();const v=$("note").value.trim();$("note").value="";
+    if(!v)return call("resume");
+    if(run.card?.type==="approval"){run.card=null;live()}
+    call("note",{text:v});toast("Got it. I will use that before the next step.")};
+}
+function step(n,s){
+  const trail=$("trail");if(!trail)return;
+  let li=trail.children[n];if(!li){li=document.createElement("li");trail.append(li)}
+  li.className=s.state;li.innerHTML=(s.state==="done"?`<svg class="tick" viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/></svg>`:"")+esc(s.text)+(s.note?`<small>${esc(s.note)}</small>`:"");
+  li.scrollIntoView({block:"nearest"});
+}
+function live(){
+  const el=$("live");if(!el)return;const c=run.card,r=run.result;el.innerHTML="";
+  if(c?.type==="approval"){
+    el.innerHTML=`<div class="card ask-card" role="alertdialog" aria-label="Approval needed"><div class="head">${ico("shield","#f08c00")}<h3>${esc(c.title)}</h3></div><ul>${c.detail.map(d=>`<li>${esc(d)}</li>`).join("")}</ul><div class="countdown"><i style="animation-duration:${c.seconds}s"></i></div>
+      <div class="two"><button class="b" id="no">Cancel <kbd>esc</kbd></button><button class="b primary" id="yes">Approve <kbd>Ctrl ↵</kbd></button></div><p class="hint">Cancels by itself if you wait.</p></div>`;
+    $("no").onclick=()=>answer(false);$("yes").onclick=()=>answer(true);
+  }else if(c?.type==="question"){
+    el.innerHTML=`<div class="card"><div class="head">${ico("note","#0a84ff")}<h3>${esc(c.text)}</h3></div><form class="row"><input class="field" id="ans" style="flex:1" autocomplete="off" aria-label="Your answer"><button class="b primary">Reply</button></form></div>`;
+    el.querySelector("form").onsubmit=e=>{e.preventDefault();answer($("ans").value.trim())};$("ans").focus();
+  }else if(r){
+    $("noteform")?.remove();
+    const heading=r.status==="stopped"?"Stopped":r.status!=="done"?"That did not work":run.steps.some(s=>s.state==="refused")?"Theek hai":"Ho gaya";
+    const glyph=r.status==="done"?"M5 12.500l4.500 4.500L19 7.500":r.status==="stopped"?"M9 9h6v6H9z":"M8 8l8 8M16 8l-8 8";
+    title(r.status==="done"?"Finished":r.status==="stopped"?"Stopped":"Problem");
+    el.innerHTML=`<div class="result ${r.status}"><span class="badge"><svg class="check" viewBox="0 0 24 24"><path d="${glyph}"/></svg></span><b>${heading}</b><p>${esc(r.summary)}</p></div>
+      <div class="actions"><button class="b primary" id="again">New task <kbd>↵</kbd></button>${run.undo?`<button class="b" id="undo">Undo file moves</button>`:""}</div>`;
+    $("keys").innerHTML="New task <kbd>↵</kbd>";
+    $("again").onclick=()=>{run=null;show("home")};const u=$("undo");if(u)u.onclick=async()=>{u.disabled=true;toast((await call("undo")).message);run.undo=false;u.remove()};
+    $("again").focus();
+  }else if(run.thinking)el.innerHTML=`<span class="dots" aria-label="Thinking"><i></i><i></i><i></i></span>`;
+  el.scrollIntoView({block:"end"});
+}
+function answer(value){const c=run?.card;if(!c)return;run.card=null;run.thinking=true;mark("thinking");state("Working","busy");live();call("reply",{id:c.id,value})}
+
+/* ---------- translate, explain, summarise ---------- */
+function choose(row){
+  if(!row.action)return start(row.task);
+  text={action:row.action,source:row.source,waiting:true};mark("thinking");state("Working","busy");show("text");
+  call("text",{action:row.action,source:row.source,language:S.settings.translate_to});
+}
+function drawText(el){
+  if(!text)return home(el);
+  const titles={translate:"Translation",explain:"Explanation",summarise:"Summary"};title(titles[text.action]);
+  if(text.waiting){el.innerHTML=`<span class="dots" aria-label="Working"><i></i><i></i><i></i></span>`;return}
+  el.innerHTML=`<div class="card"><div class="answer ${text.ok?"":"bad"}" id="answer">${esc(text.text)}</div></div>${text.cut?`<p class="below">Only the first 4,000 characters were translated.</p>`:""}
+    <div class="actions">${text.ok?`<button class="b primary" id="copy">Copy</button>${text.replace?`<button class="b" id="replace">Replace selection</button>`:""}${text.speak?`<button class="b" id="say">Speak</button>`:""}`:""}<button class="b" id="back">Done</button></div>`;
+  $("back").onclick=()=>show("home");
+  if(!text.ok)return;
+  $("copy").onclick=async()=>{await call("copy");toast("Copied")};$("copy").focus();
+  if($("say"))$("say").onclick=()=>call("speak");
+  if($("replace"))$("replace").onclick=()=>{S.selection="";call("replace");show("home")};
+  $("keys").innerHTML="Copy <kbd>↵</kbd> Back <kbd>esc</kbd>";
+}
+
+/* ---------- history ---------- */
+async function history(el){
+  title("History");
+  const items=await call("history");if(view!=="history")return;
+  const day=t=>{const d=new Date(t*1000),now=new Date(),y=new Date(now-864e5);return d.toDateString()===now.toDateString()?"Today":d.toDateString()===y.toDateString()?"Yesterday":d.toLocaleDateString([],{day:"numeric",month:"long"})};
+  let last="";
+  el.innerHTML=items.length?`<div class="hist stagger">${items.map((h,i)=>{const d=day(h.when),head=d!==last?`<p class="group">${esc(last=d)}</p>`:"";return head+`<button class="item" data-i="${i}" style="--i:${Math.min(i,12)}">${ico("note",h.status==="done"?"#1f9d55":h.status==="stopped"?"#f08c00":"#e5484d")}<span class="t">${esc(h.task)}<small>${esc(h.summary)}</small></span><span class="meta">${esc(new Date(h.when*1000).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}))}</span></button>`}).join("")}</div>
+    <div class="row" style="padding:10px 8px 0;justify-content:space-between"><span class="fine" style="margin:0">Kept only on this computer. Click a task to see what was done.</span><button class="b sm" id="clear">Clear history</button></div>`
+    :`<div class="empty"><div class="mark"></div>No tasks yet.${S.signed_in==="demo"?"<br><small>Demo tasks are not saved.</small>":""}</div>`;
+  el.onclick=async e=>{
+    const again=e.target.closest("[data-again]");if(again)return start(items[+again.dataset.again].task);
+    const b=e.target.closest(".item");
+    if(b){const open=b.nextElementSibling?.classList.contains("detail");el.querySelectorAll(".detail").forEach(d=>d.remove());
+      if(!open){const h=items[+b.dataset.i],d=document.createElement("div");d.className="detail";
+        d.innerHTML=`<ul>${(h.steps||[]).map(x=>`<li>${esc(x)}</li>`).join("")||"<li>No actions were taken.</li>"}</ul><p>${esc(h.summary)}</p><button class="b sm primary" data-again="${+b.dataset.i}">Run again</button>`;b.after(d)}
+      return}
+    if(e.target.closest("#clear")){await call("clear_history");show("history")}};
+}
+
+/* ---------- settings ---------- */
+function settings(el){
+  title("Settings");
+  const s=S.settings,u=S.usage,l=s.limits,custom=s.provider==="custom",demo=S.signed_in==="demo";
+  const sw=(k,t,d)=>`<div class="set"><span class="t">${t}<small>${d}</small></span><button class="sw" role="switch" data-sw="${k}" aria-checked="${s[k]}" aria-label="${t}"></button></div>`;
+  const meter=(k,label,key)=>`<div class="set"><span class="t">${label}<small>${u[k].toLocaleString()} of ${l[key].toLocaleString()} today</small><div class="meter"><i class="${u[k]>=l[key]?"full":""}" data-w="${Math.min(100,u[k]/l[key]*100)}"></i></div></span><input class="field num" type="number" min="1" data-limit="${key}" value="${l[key]}" aria-label="${label} daily limit"></div>`;
+  const themes=["auto","day","night"],picked=Math.max(0,themes.indexOf(s.theme));
+  el.innerHTML=`<p class="group">AI provider</p><div class="box">
+    <div class="set">${ico(custom?"plug":"key",custom?"#a259e6":"#14a38c")}<span class="t">${demo?"Demo":custom?"Your own agent":"Sarvam (default)"}<small>${demo?"Practice mode":custom?esc(s.custom.model+" at "+s.custom.base_url):"sarvam-105b, gemma4 for screenshots"}</small></span></div>
+    <div class="set row">${custom&&S.has_sarvam?`<button class="b sm" data-act="use_sarvam">Switch to Sarvam</button>`:""}<button class="b sm" data-act="custom">${custom?"Change agent":"Connect my own agent"}</button><button class="b sm" data-act="signout">${demo?"Leave demo":"Sign out"}</button></div></div>
+    ${custom||demo?"":`<p class="group">Daily limits</p><div class="box">${meter("tasks","Tasks","tasks")}${meter("requests","Model requests","requests")}${meter("tokens","Tokens","tokens")}</div><p class="below">These protect your Sarvam credits. Voice today: ${Math.round(u.stt_seconds)}s heard, ${u.tts_chars} spoken and ${u.translate_chars||0} translated characters.</p>`}
+    <p class="group">General</p><div class="box">
+    <div class="set"><span class="t">Appearance</span><div class="seg"><i class="thumb" style="transform:translateX(${picked*100}%)"></i>${[["auto","Auto"],["day","Light"],["night","Dark"]].map(([v,n])=>`<button data-theme="${v}">${n}</button>`).join("")}</div></div>
+    <div class="set"><span class="t">Microphone</span><select class="field" id="micpick" style="width:250px" aria-label="Microphone"><option value="">System default</option>${(S.microphones||[]).map(n=>`<option value="${esc(n)}" ${n===s.microphone?"selected":""}>${esc(n)}</option>`).join("")}</select></div>
+    <div class="set"><span class="t">Translate into</span><select class="field" id="langpick" style="width:250px" aria-label="Translate into">${Object.entries(S.languages||{}).map(([code,name])=>`<option value="${esc(code)}" ${code===s.translate_to?"selected":""}>${esc(name)}</option>`).join("")}</select></div>
+    <div class="set"><span class="t">Steps per task<small>Kris gives up after this many actions</small></span><input class="field num" type="number" min="1" max="60" data-limit="steps" value="${l.steps}" aria-label="Steps per task"></div></div>
+    <p class="group">Behaviour</p><div class="box">
+    ${sw("speak","Spoken replies","Kris reads the result aloud (uses Sarvam)")}${sw("ask_moves","Ask before moving files","Sending and deleting always ask")}${sw("vision","Allow screenshots","Used only when the screen text is not enough")}${sw("history","Keep history","On this computer only")}</div>
+    <p class="below">Stop a running task with Ctrl Alt . from anywhere.</p>`;
+  requestAnimationFrame(()=>requestAnimationFrame(()=>el.querySelectorAll(".meter i").forEach(i=>i.style.width=i.dataset.w+"%")));
+  const save=async values=>{S=await call("settings",{values});paint()};
+  el.onclick=async e=>{const t=e.target.closest("[data-sw],[data-theme],[data-act]");if(!t)return;
+    if(t.dataset.sw){const on=t.getAttribute("aria-checked")!=="true";t.setAttribute("aria-checked",on);return save({[t.dataset.sw]:on})}
+    if(t.dataset.theme){t.parentNode.querySelector(".thumb").style.transform=`translateX(${themes.indexOf(t.dataset.theme)*100}%)`;return save({theme:t.dataset.theme})}
+    if(t.dataset.act==="signout"){S=await call("signout");run=null;show("welcome")}
+    if(t.dataset.act==="use_sarvam"){S=await call("use_sarvam");toast("Using Sarvam");show("settings")}
+    if(t.dataset.act==="custom"){view="welcome";welcome(el,"custom")}};
+  el.onchange=async e=>{if(e.target.id==="micpick")return save({microphone:e.target.value});if(e.target.id==="langpick")return save({translate_to:e.target.value});const k=e.target.dataset.limit;if(k){await save({limits:{[k]:Math.max(1,parseInt(e.target.value)||1)}});show("settings")}};
+}
+
+/* ---------- events from the app ---------- */
+function on(ev){
+  if(ev.type==="signin"){if(ev.ok){S=ev.state;run=null;toast("You are in");show("home");mark("done")}else if(pending){welcome(pending.el,pending.mode,ev.error)}else toast(ev.error);pending=null;return}
+  if(ev.type==="window"){S.window=ev.title;return}
+  if(ev.type==="level"){const p=$("pill");if(p.classList.contains("listening")){p.querySelectorAll(".beats i").forEach((b,i)=>b.style.transform=`scaleY(${Math.min(1,.22+ev.value*(1.1-Math.abs(i-1.5)*.25)*(.6+Math.random()*.7))})`);return}return level(ev.value)}
+  if(ev.type==="island"){$("pill").classList.toggle("listening",ev.listening);$("pilltext").textContent=ev.text;if(!ev.listening)$("pill").querySelectorAll(".beats i").forEach(b=>b.style.transform="");return}
+  if(ev.type==="selection"){S.selection=ev.selection;if(view==="home"){const typed=$("q")?.value||"";show("home");if(typed){$("q").value=typed;$("q").dispatchEvent(new Event("input"))}}else if(ev.selection&&(!run||run.result)){if(run)run=null;show("home")}return}
+  if(ev.type==="text_result"){if(!text)return;text={...text,...ev,waiting:false};mark(ev.ok?"done":"");state(ev.ok?"Done":"Failed",ev.ok?"ok":"bad");if(view==="text")show("text");return}
+  if(ev.type==="heard"){micOff();mark();state("Ready");
+    if(ev.error)return toast(ev.error);if(!ev.text)return toast("I did not catch that. Try again.");const q=$("q");if(q)q.value=ev.text;if(run?.result)run=null;return start(ev.text)}
+  if(ev.type==="mic_cancelled"){micOff();mark();state("Ready");return}
+  if(ev.type==="compact"){document.body.classList.toggle("compact",ev.on);$("pill").hidden=!ev.on;if(!ev.on){$("pill").classList.remove("listening");lastHeight=0;fit()}return}
+  if(ev.type==="focus"){const w=$("win");w.classList.remove("appear");void w.offsetWidth;w.classList.add("appear");if(view==="home")$("q")?.focus();return}
+  if(ev.type==="notice")return toast(ev.text);
+  if(ev.type==="stop_pressed"&&run&&!run.result)return call("stop");
+  if(!run)return;
+  if(ev.type==="thinking"){run.thinking=true;mark("thinking");state("Thinking","busy");$("pilltext").textContent="Thinking…";live()}
+  if(ev.type==="step"){run.thinking=false;run.steps[ev.n]=ev;step(ev.n,ev);const p=$("pilltext");p.textContent=ev.text;p.classList.remove("swap");void p.offsetWidth;p.classList.add("swap");if(ev.state==="now")live()}
+  if(ev.type==="noted"){run.notes.push(ev.text);if(view==="run")show("run")}
+  if(ev.type==="correct"){show("run");$("note")?.focus();state("Paused. Type a correction, or press Enter to carry on","wait")}
+  if(ev.type==="undo_available")run.undo=true;
+  if(ev.type==="expired"&&run.card?.id===ev.id){run.card=null;run.thinking=true;mark("thinking");state("Working","busy");live();toast(ev.kind==="approval"?"No answer, so I did not do it.":"No answer to my question.")}
+  if(ev.type==="approval"||ev.type==="question"){run.card=ev;run.thinking=false;mark("asking");state("Waiting for you","wait");view==="run"?live():show("run")}
+  if(ev.type==="done"){run.result=ev;run.card=null;run.thinking=false;mark("done");state(ev.status==="done"?"Done":ev.status==="stopped"?"Stopped":"Failed",ev.status==="done"?"ok":"bad");
+    show("run");if(ev.status==="done")burst();call("state").then(s=>S=s)}
+}
+
+document.addEventListener("keydown",e=>{
+  if((e.ctrlKey||e.metaKey)&&S?.signed_in&&(e.key===","||e.key.toLowerCase()==="h")){e.preventDefault();return show(e.key===","?"settings":"history")}
+  if(e.key==="Escape"){if(e.target.id==="note"){if(e.target.value){e.target.value="";return}if(run&&!run.result&&!run.card){call("resume");state("Working","busy");e.target.blur();return}}if(run?.card?.type==="approval")return answer(false);if(run&&!run.result&&view==="run")return call("stop");if(view!=="home"&&S.signed_in){if(run?.result)run=null;return show("home")}return call("hide")}
+  if(e.key==="Enter"&&e.ctrlKey&&run?.card?.type==="approval")answer(true);
+});
+$("tabs").onclick=e=>{const b=e.target.closest("button");if(b){if(b.dataset.go==="home"&&run&&!run.result)return show("run");show(b.dataset.go)}};
+$("close").onclick=()=>call("hide");$("pillstop").onclick=()=>call("stop");$("pillfix").onclick=()=>call("correct");
+for(const id of ["head","pill"])$(id).addEventListener("mousedown",e=>{if(e.button===0&&!e.target.closest("button,input,select"))call("drag")});
+
+new QWebChannel(qt.webChannelTransport,async channel=>{
+  api=channel.objects.kris;api.event.connect(j=>on(JSON.parse(j)));
+  S=await call("state");paint();show(S.signed_in?"home":"welcome");new ResizeObserver(fit).observe($("win"));$("win").classList.add("appear");window.krisReady=true;
+});
+window.kris={show,start};
+})();

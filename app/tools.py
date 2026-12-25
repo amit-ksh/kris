@@ -1,0 +1,26 @@
+"""The tools the model may call. There is deliberately no shell or run-command tool."""
+
+def _tool(name, description, /, **props):
+    optional = props.pop("_optional", ())
+    return {"type": "function", "function": {"name": name, "description": description, "parameters": {
+        "type": "object", "properties": props, "required": [p for p in props if p not in optional]}}}
+
+STR = {"type": "string"}
+ID = {"type": "integer", "description": "Element number from the latest screen"}
+
+TOOLS = [
+    _tool("get_screen", "Read the elements of the window you are working in."),
+    _tool("look_at_screen", "Ask a question about a screenshot, only when get_screen is not enough.", question=STR),
+    _tool("open_app", "Open or switch to an installed application.", name=STR),
+    _tool("click", "Click an element.", element_id=ID),
+    _tool("type_text", "Replace the text of a textbox.", element_id=ID, text=STR),
+    _tool("press_keys", "Press a key or shortcut such as enter or ctrl+s.", keys=STR),
+    _tool("scroll", "Scroll the window.", direction={"type": "string", "enum": ["up", "down"]}),
+    _tool("list_files", "List a folder. Folders: downloads, documents, desktop, pictures, videos, music, then optional /subfolder.", folder=STR),
+    _tool("move_files", "Move or rename files. New folders are created. Put all moves in one call.",
+          moves={"type": "array", "items": {"type": "object", "properties": {"from": STR, "to": {"type": "string", "description": "Full new path including the file name"}}, "required": ["from", "to"]}}),
+    _tool("delete_files", "Move files to the Recycle Bin.", paths={"type": "array", "items": STR}),
+    _tool("read_selection", "Read the text the user had selected when they called you. Use it only if the task refers to it."),
+    _tool("ask_user", "Ask the user one short question when the task is unclear.", question=STR),
+    _tool("finish", "End the task with a short summary for the user.", summary=STR),
+]

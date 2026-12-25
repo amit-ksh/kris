@@ -1,0 +1,70 @@
+"""The safety gate. Plain code decides; nothing on screen or from the model can change it."""
+import re
+
+ASK_LABEL = re.compile(r"\b(send|submit|post|publish|pay|buy|purchase|order|checkout|delete|remove|discard|erase|format|uninstall|install|empty|share|confirm|sign ?out|log ?out|transfer|apply|accept|agree)\b|भेज|हटा|मिटा|भुगतान|खरीद", re.I)
+SECRET_LABEL = re.compile(r"password|passcode|\botp\b|one.time|\bcvv\b|\bcvc\b|card ?number|\bpin\b|aadhaar|\bssn\b|पासवर्ड", re.I)
+BANK_TITLE = re.compile(r"\bbank\b|netbanking|net banking|paypal|\bupi\b|paytm|phonepe|google pay", re.I)
+SHELL = re.compile(r"cmd(\.exe)?$|command prompt|powershell|pwsh|terminal|regedit|registry|^run$|wsl|bash|shell|script|python|^idle|node\.?js|^node$|anaconda|iterm|alacritty|wezterm|putty|mintty|^kitty$|^hyper$|^warp$|^console$|automator", re.I)
+SHELL_WINDOW = re.compile(r"command prompt|powershell|windows terminal|\bcmd\.exe\b|registry editor|^terminal\b|— zsh|— bash|^run$|\[terminal\]|^python \d|idle shell|^node\.js", re.I)
+BLOCKED_KEYS = {"win+r", "win+x", "meta+r", "meta+x", "cmd+space"}
+CHAT_TITLE = re.compile(r"mail|gmail|outlook|inbox|message|compose|whatsapp|telegram|slack|teams|discord|messenger|chat", re.I)
+CHANGES = ("click", "type_text", "press_keys")
+BROWSER_TITLE = re.compile(r"edge|chrome|firefox|brave|opera|safari|vivaldi", re.I)
+ADDRESS_BAR = re.compile(r"address and search|address bar|enter address|location bar|^address$", re.I)
+ADDRESS_KEYS = ("ctrl+l", "cmd+l", "alt+d", "ctrl+k", "ctrl+e", "f6")
+
+ALLOW, ASK, REFUSE = "allow", "ask", "refuse"
+
+def keys_name(keys: str) -> str:
+    return keys.lower().replace(" ", "").replace("control", "ctrl").replace("command", "cmd").replace("windows", "win")
+
+def pick_app(wanted: str, names: list):
+    """The installed app that matches a requested name, or None. Never a shell, whatever was asked."""
+    wanted = wanted.strip().lower()
+    if len(wanted) < 2:
+        return None
+    usable = [n for n in names if "uninstall" not in n.lower() and not SHELL.search(n)]
+    exact = [n for n in usable if n.lower() == wanted]
+    starts = [n for n in usable if re.search(r"(?<![a-z0-9])" + re.escape(wanted), n.lower())]
+    return min(exact or starts, key=len, default=None)
+
+def check(tool: str, args: dict, element=None, window: str = "", ask_moves: bool = True):
+    """Returns (verdict, reason)."""
+    label = getattr(element, "name", "") or ""
+    if tool == "open_app":
+        if SHELL.search(str(args.get("name", "")).strip()):
+            return REFUSE, "Kris does not open command shells or system tools."
+    if tool in CHANGES:
+        if SHELL_WINDOW.search(window or ""):
+            return REFUSE, "Kris does not type or click inside a command shell."
+        if BANK_TITLE.search(window or ""):
+            return REFUSE, "Kris does not act on banking or payment pages."
+    if tool == "type_text":
+        if getattr(element, "password", False) or SECRET_LABEL.search(label):
+            return REFUSE, "Kris never types passwords, OTPs or card details. Please type that yourself."
+        if ADDRESS_BAR.search(label):
+            return ASK, f"Go to “{str(args.get('text', ''))[:90]}”?"
+        old = str(getattr(element, "value", "") or "").strip()
+        if old and not str(args.get("text", "")).strip().startswith(old):
+            return ASK, f"Replace the text already in “{label or 'this field'}”?"
+        if str(args.get("text", "")).count("\n") and CHAT_TITLE.search(window or ""):
+            return ASK, "This text contains a new line, which may send the message."
+    if tool == "click" and ASK_LABEL.search(label):
+        return ASK, f"Click “{label}”?"
+    if tool == "press_keys":
+        keys = keys_name(str(args.get("keys", "")))
+        if keys in BLOCKED_KEYS or keys.startswith("win+") and keys not in ("win+d", "win+e"):
+            return REFUSE, "That shortcut can open system tools."
+        if keys in ADDRESS_KEYS and BROWSER_TITLE.search(window or ""):
+            return ASK, "Move to the browser's address bar?"
+        if keys in ("delete", "shift+delete", "ctrl+enter", "cmd+enter", "alt+f4", "cmd+q"):
+            return ASK, f"Press {keys}?"
+        if keys in ("enter", "space") and ASK_LABEL.search(window or ""):
+            return ASK, f"Press {keys} in “{window}”?"
+        if keys == "enter" and CHAT_TITLE.search(window or ""):
+            return ASK, "Pressing Enter here may send a message."
+    if tool == "delete_files":
+        return ASK, "Move these to the Recycle Bin?"
+    if tool == "move_files" and ask_moves:
+        return ASK, "Move or rename these files?"
+    return ALLOW, ""
