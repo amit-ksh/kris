@@ -490,5 +490,53 @@ for injected in (True, False):
 listener.stop()
 check("listener: reports press and release, ignores injected keys", ignored and Probe.seen == ["chord_down", "chord_up"], str(Probe.seen))
 
+# Working modes
+kris.window.show()
+kris.show("")
+pump(0.8)
+js("document.querySelector('[data-work=background]').click()")
+pump(0.8)
+check("modes: the choice on the Ask screen is saved", settings["work_mode"] == "background")
+
+class Notes(Tray):
+    messages = []
+
+kris.tray = Notes()
+kris.platform.target = 0
+events.clear()
+user32.GetForegroundWindow.restype = ctypes.c_void_p
+before = user32.GetForegroundWindow()
+kris.provider = lambda: Script(slow(("get_screen", {}), 1.0), slow(("finish", {"summary": "Background done."}), 1.0))
+js("window.kris.show('home');window.kris.start('quiet task')")
+pump(1.8)
+area = kris.window.screen().availableGeometry()
+corner = kris.window.x() + kris.window.width() >= area.right() - 40 and kris.window.y() + kris.window.height() >= area.bottom() - 40
+sub = js("document.getElementById('pillsub').innerText") or ""
+kris.window.grab().save(str(shots / "ui_background.png"))
+check("background: no pointer, progress in the corner", not kris.pointer.isVisible() and corner and "quiet task" in sub, f"corner={corner} sub={sub!r}")
+done = until("done")
+pump(0.5)
+check("background: you are told when it finishes", bool(done) and Notes.messages == ["Background done."], str(Notes.messages))
+
+events.clear()
+Notes.messages.clear()
+(folder / "quiet.txt").write_text("q")
+begin(Script(("move_files", {"moves": [{"from": "downloads/quiet.txt", "to": "downloads/z/quiet.txt"}]})))
+until("approval")
+pump(0.5)
+area = kris.window.screen().availableGeometry()
+check("background: an approval notifies you and waits in the corner",
+      any("Move or rename" in m for m in Notes.messages) and kris.window.width() > 500 and kris.window.x() + kris.window.width() >= area.right() - 40)
+js("document.getElementById('no').click()")
+until("done")
+settings.update({"work_mode": "watch"})
+events.clear()
+kris.provider = lambda: Script(slow(("get_screen", {}), 1.5), ("finish", {"summary": "ok"}))
+js("window.kris.show('home');window.kris.start('watched task')")
+pump(0.8)
+check("watch: the pointer is shown", kris.pointer.isVisible())
+until("done")
+settings.update({"work_mode": "auto"})
+
 print(f"\n{sum(results.values())}/{len(results)} passed")
 sys.exit(0 if all(results.values()) else 1)

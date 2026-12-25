@@ -21,11 +21,10 @@
   </header>
   <main id="view"></main>
   <div id="toasts" aria-live="polite"></div>
-  <footer id="foot"><span class="state" id="state"><i></i><span>Ready</span></span><span class="chip" id="chip"></span><span class="keys" id="keys"></span></footer>
 </div>
 <div id="pill" hidden>
-  <span class="mark thinking"></span><p id="pilltext">Working…</p><span class="beats" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-  <button class="b sm" id="pillfix">Correct</button><button class="b danger sm" id="pillstop">Stop</button>
+  <span class="mark thinking"></span><div class="says"><p id="pilltext">Working…</p><small id="pillsub"></small></div><span class="beats" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+  <button class="tool" id="pillfix" aria-label="Correct" title="Correct"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM13.500 6.500l4 4"/></svg></button><button class="tool stop" id="pillstop" aria-label="Stop" title="Stop (Ctrl Alt .)"><svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/></svg></button>
 </div>
 <script src="qrc:///qtwebchannel/qwebchannel.js"></script>
 <script src="app.js"></script>

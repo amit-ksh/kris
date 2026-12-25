@@ -45,7 +45,7 @@ footer{padding:60px 0 40px;color:var(--mut);font-size:12.5px}
   <div class="surface"><b>1 · Look</b>The target window becomes a numbered list of elements.</div>
   <div class="surface"><b>2 · Think</b>The model gets the task, history and tools, and picks one.</div>
   <div class="surface"><b>3 · Check</b>Plain code says allow, ask or refuse.</div>
-  <div class="surface"><b>4 · Act</b>A ring shows the target, then the click or typing happens.</div>
+  <div class="surface"><b>4 · Act</b>Kris's feather flies to the target, then presses or fills it without your mouse.</div>
   <div class="surface"><b>5 · Verify</b>The new screen goes back. Repeat until finished.</div>
 </div>
 
@@ -75,7 +75,7 @@ footer{padding:60px 0 40px;color:var(--mut);font-size:12.5px}
 
 <h2>Tested <i>and not</i></h2>
 <div class="lane">
-  <div class="surface"><b>Tested</b>41 offline tests, 35 window checks and a click-through of the packaged app. Live runs with Sarvam on a practice form, Calculator, a practice mail page in Edge, sign-in, voice from a generated sentence and two own-agent setups. The packaged Windows app.</div>
+  <div class="surface"><b>Tested</b>43 offline tests, 40 window checks and a click-through of the packaged app. Live runs with Sarvam on a practice form, Calculator, a practice mail page in Edge, sign-in, voice from a generated sentence and two own-agent setups. The packaged Windows app.</div>
   <div class="surface"><b>Not tested</b>macOS on a Mac. Speech from a real microphone. A signed-in mail account. Ollama or LM Studio.</div>
 </div>
 <footer>Kris · Built with Sarvam AI</footer>
@@ -85,7 +85,7 @@ const W=150,H=60,map=document.getElementById("map"),wires=document.getElementByI
 [["You",15,20,810,90],["Kris on your computer",15,140,625,460],["AI services",655,140,170,460]].forEach(([t,x,y,w,h])=>map.insertAdjacentHTML("afterbegin",`<div class="zone" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px"><span>${t}</span></div>`));
 const N={user:[250,35,"You","voice or text",["Speak or type a task","Approve, decline, answer or stop"]],
  ui:[250,170,"Interface","bar · steps · cards",["HTML inside QtWebEngine","Sign-in, ask, live steps, approvals, history, settings","Model text is always escaped"]],
- shell:[470,170,"Shell","main.py",["Window, tray, global hotkeys","Highlight ring and compact pill","Bridge between interface and agent"]],
+ shell:[470,170,"Shell","main.py",["Window, tray, global hotkeys","Feather pointer, work modes, pill","Bridge between interface and agent"]],
  voice:[470,270,"Voice","voice.py",["Push-to-talk, up to 29 seconds","Spoken replies"]],
  agent:[470,370,"Agent loop","agent.py",["One tool call per turn","Step limit, repeat detection, instant stop","Corrections apply before the next action","Only the newest screen is sent"]],
  safe:[250,370,"Safety gate","safety.py",["Allow, ask or refuse","Code, not the model"]],

@@ -7,7 +7,7 @@ import unittest
 
 from pynput import keyboard
 
-from app import demo, safety, translate, voice
+from app import demo, feather, safety, translate, voice
 from app.hotkeys import Chord
 from app.agent import Agent
 from app.config import Settings
@@ -348,6 +348,26 @@ class SelectedText(unittest.TestCase):
         result = script.seen[-1][-1]["content"]
         self.assertIn("secret account number", result)
         self.assertEqual(result.count("</selection>"), 1)
+
+class FeatherMoods(unittest.TestCase):
+    MOODS = ("think", "read", "move", "type", "click", "keys", "open", "scroll", "files", "ask", "wait", "listen", "done", "fail")
+
+    def test_every_mood_moves_in_its_own_way_and_stays_sane(self):
+        shapes = set()
+        for mood in self.MOODS:
+            frames = [feather.pose(mood, t / 20, level=0.6, lean=15) for t in range(40)]
+            self.assertTrue(all(0.6 < f["scale"] < 1.6 and 0.3 <= f["opacity"] <= 1 and abs(f["dx"]) < 10 and abs(f["dy"]) < 10 for f in frames), mood)
+            shapes.add(json.dumps([{k: round(v, 2) for k, v in f.items()} for f in frames]))
+        self.assertEqual(len(shapes), len(self.MOODS))
+
+class ReplyLanguage(unittest.TestCase):
+    def test_the_answer_follows_the_language_of_the_request(self):
+        for task, expected in (("Open the calculator and add two numbers", "plain English"),
+                               ("कैलकुलेटर खोलो", "Answer in Hindi"),
+                               ("calculator kholo aur 2 plus 3 karo", "Answer in Hinglish"),
+                               ("mere downloads saaf karo", "Answer in Hinglish"),
+                               ("கால்குலேட்டரைத் திற", "Answer in Tamil")):
+            self.assertIn(expected, voice.reply_rule(task), task)
 
 class ProvidersAndLimits(unittest.TestCase):
     def test_custom_url_rules(self):

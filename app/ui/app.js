@@ -28,7 +28,7 @@ function micOff(){recording=false;clearTimeout(micTimer);const m=$("mic"),w=$("w
 function cancelMic(){if(recording){micOff();mark();state("Ready");call("mic_cancel")}}
 const call=(name,data={})=>{if(name==="stop"&&run&&!run.result){state("Stopping…","wait");$("pilltext").textContent="Stopping…"}return new Promise(ok=>api.call(name,JSON.stringify(data),r=>ok(r?JSON.parse(r):null)))};
 
-function state(text,cls=""){const e=$("state");e.className="state "+cls;e.lastElementChild.textContent=text}
+function state(){}          // the status line was removed; the pointer and the feather say what is happening
 function mark(cls=""){$("mark").className="mark "+cls}
 function toast(text,action){
   const t=document.createElement("div");t.className="toast";t.innerHTML=`<span>${esc(text)}</span>`;
@@ -45,11 +45,9 @@ function show(name){
   view=name;
   document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.go===name||(name==="run"&&b.dataset.go==="home")));
   $("tabs").hidden=!S.signed_in;
-  $("chip").textContent=!S.signed_in?"":S.signed_in==="demo"?"Demo mode":S.settings.provider==="custom"?"Your agent · "+S.settings.custom.model:"Sarvam";
   $("slot").innerHTML="";
   $("view").innerHTML=`<div class="view"></div>`;
   ({welcome,home,run:drawRun,history,settings,text:drawText})[name]($("view").firstChild);
-  $("keys").innerHTML=name==="run"&&run&&!run.result?"Stop <kbd>esc</kbd>":name==="home"?(S.voice?"Hold <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>K</kbd> to talk&nbsp;&nbsp; ":"")+"Run <kbd>↵</kbd>":"Show or hide <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>K</kbd>";
 }
 
 /* ---------- sign in ---------- */
@@ -57,7 +55,7 @@ function welcome(el,mode="choose",error=""){
   title("");
   const opt=(m,i,c,t,s)=>`<button class="item" data-way="${m}">${ico(i,c)}<span class="t">${t}<small>${s}</small></span><span class="chev"></span></button>`;
   let head="",body="";
-  if(mode==="choose"){head=`<h2>Welcome to Kris</h2><p class="sub">Namaste. How would you like to start?</p>`;body=`<div class="box stagger">
+  if(mode==="choose"){head=`<h2>Welcome to Kris</h2><p class="sub">How would you like to start?</p>`;body=`<div class="box stagger">
     ${opt("key","key","#14a38c","Use my Sarvam API key","Recommended. Stored in your system keychain")}
     ${S.env_key?opt("env","term","#0a84ff","Use SARVAM_API_KEY","Found in your environment or .env file"):""}
     ${opt("custom","plug","#a259e6","Connect my own agent","Any OpenAI-compatible model, local or hosted")}
@@ -91,7 +89,9 @@ function home(el){
     <button class="icbtn" id="mic" aria-label="Speak your task" title="${S.voice?"Speak (click again when done)":"Voice needs a Sarvam key"}" ${S.voice?"":"disabled"}>${svg("mic")}</button>`;
   const picked=S.selection||"",lang=()=>S.settings.translate_to;
   const options=Object.entries(S.languages||{}).map(([code,name])=>`<option value="${esc(code)}" ${code===lang()?"selected":""}>${esc(name)}</option>`).join("");
-  el.innerHTML=`<div class="wave" id="wave" hidden>${"<i></i>".repeat(40)}</div>${picked?`<div class="selection"><span class="quote">${esc(picked)}</span><select class="field" id="lang" aria-label="Translate to">${options}</select><button class="x" id="dropsel" aria-label="Forget selected text" title="Forget selected text"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div>`:""}<p class="group" id="heading"></p><div class="list" id="list"></div>`;
+  const modes=[["auto","Auto","Show the pointer when you can see the work"],["watch","Watch","Always show the pointer"],["background","Background","Stay out of your way and report in the corner"]];
+  el.innerHTML=`<div class="modes" role="radiogroup" aria-label="How Kris works">${modes.map(([v,n,d])=>`<button role="radio" data-work="${v}" aria-checked="${S.settings.work_mode===v}" title="${d}">${n}</button>`).join("")}<span id="modehint">${modes.find(x=>x[0]===S.settings.work_mode)?.[2]||""}</span></div>
+  <div class="wave" id="wave" hidden>${"<i></i>".repeat(40)}</div>${picked?`<div class="selection"><span class="quote">${esc(picked)}</span><select class="field" id="lang" aria-label="Translate to">${options}</select><button class="x" id="dropsel" aria-label="Forget selected text" title="Forget selected text"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div>`:""}<p class="group" id="heading"></p><div class="list" id="list"></div>`;
   const q=$("q"),demo=S.signed_in==="demo",DEMO="Downloads folder saaf kar do";
   const glide=()=>{const hl=$("hl"),on=$("list").querySelectorAll(".item")[sel];if(!hl)return;
     $("list").querySelectorAll(".item").forEach((b,i)=>{b.classList.toggle("on",i===sel);b.querySelector(".enter").hidden=i!==sel});
@@ -123,6 +123,9 @@ function home(el){
   $("mic").onclick=()=>{if(recording)return finish();
     recording=true;$("mic").classList.add("rec");$("wave").hidden=false;mark("listening");state("Listening. Click the mic when done","busy");
     micTimer=setTimeout(finish,29000);call("mic_start")};
+  el.querySelectorAll("[data-work]").forEach(b=>b.onclick=async()=>{
+    el.querySelectorAll("[data-work]").forEach(x=>x.setAttribute("aria-checked",x===b));$("modehint").textContent=modes.find(x=>x[0]===b.dataset.work)[2];
+    S=await call("settings",{values:{work_mode:b.dataset.work}});q.focus()});
   $("list").classList.add("stagger");draw();q.focus();
 }
 function level(v){const bars=document.querySelectorAll("#wave i");bars.forEach((b,i)=>{const mid=1-Math.abs(i-20)/22;b.style.height=4+v*30*mid*(.5+Math.random()*.7)+"px"})}
@@ -130,7 +133,7 @@ function level(v){const bars=document.querySelectorAll("#wave i");bars.forEach((
 /* ---------- running ---------- */
 function start(task){
   if(!task||(run&&!run.result))return;
-  run={task,steps:[],notes:[],card:null,result:null,thinking:true,undo:false};mark("thinking");state("Working","busy");$("pilltext").textContent="Thinking…";
+  run={task,steps:[],notes:[],card:null,result:null,thinking:true,undo:false};mark("thinking");state("Working","busy");$("pilltext").textContent="Thinking…";$("pillsub").textContent=task;
   show("run");call("run",{task});
 }
 function drawRun(el){
@@ -155,19 +158,18 @@ function live(){
   const el=$("live");if(!el)return;const c=run.card,r=run.result;el.innerHTML="";
   if(c?.type==="approval"){
     el.innerHTML=`<div class="card ask-card" role="alertdialog" aria-label="Approval needed"><div class="head">${ico("shield","#f08c00")}<h3>${esc(c.title)}</h3></div><ul>${c.detail.map(d=>`<li>${esc(d)}</li>`).join("")}</ul><div class="countdown"><i style="animation-duration:${c.seconds}s"></i></div>
-      <div class="two"><button class="b" id="no">Cancel <kbd>esc</kbd></button><button class="b primary" id="yes">Approve <kbd>Ctrl ↵</kbd></button></div><p class="hint">Cancels by itself if you wait.</p></div>`;
+      <div class="two"><button class="b" id="no">Cancel <kbd>esc</kbd></button><button class="b primary" id="yes">Approve <kbd>Ctrl ↵</kbd></button></div></div>`;
     $("no").onclick=()=>answer(false);$("yes").onclick=()=>answer(true);
   }else if(c?.type==="question"){
     el.innerHTML=`<div class="card"><div class="head">${ico("note","#0a84ff")}<h3>${esc(c.text)}</h3></div><form class="row"><input class="field" id="ans" style="flex:1" autocomplete="off" aria-label="Your answer"><button class="b primary">Reply</button></form></div>`;
     el.querySelector("form").onsubmit=e=>{e.preventDefault();answer($("ans").value.trim())};$("ans").focus();
   }else if(r){
     $("noteform")?.remove();
-    const heading=r.status==="stopped"?"Stopped":r.status!=="done"?"That did not work":run.steps.some(s=>s.state==="refused")?"Theek hai":"Ho gaya";
+    const heading=r.status==="stopped"?"Stopped":r.status!=="done"?"That did not work":run.steps.some(s=>s.state==="refused")?"Finished without that step":"Done";
     const glyph=r.status==="done"?"M5 12.500l4.500 4.500L19 7.500":r.status==="stopped"?"M9 9h6v6H9z":"M8 8l8 8M16 8l-8 8";
     title(r.status==="done"?"Finished":r.status==="stopped"?"Stopped":"Problem");
     el.innerHTML=`<div class="result ${r.status}"><span class="badge"><svg class="check" viewBox="0 0 24 24"><path d="${glyph}"/></svg></span><b>${heading}</b><p>${esc(r.summary)}</p></div>
       <div class="actions"><button class="b primary" id="again">New task <kbd>↵</kbd></button>${run.undo?`<button class="b" id="undo">Undo file moves</button>`:""}</div>`;
-    $("keys").innerHTML="New task <kbd>↵</kbd>";
     $("again").onclick=()=>{run=null;show("home")};const u=$("undo");if(u)u.onclick=async()=>{u.disabled=true;toast((await call("undo")).message);run.undo=false;u.remove()};
     $("again").focus();
   }else if(run.thinking)el.innerHTML=`<span class="dots" aria-label="Thinking"><i></i><i></i><i></i></span>`;
@@ -192,7 +194,6 @@ function drawText(el){
   $("copy").onclick=async()=>{await call("copy");toast("Copied")};$("copy").focus();
   if($("say"))$("say").onclick=()=>call("speak");
   if($("replace"))$("replace").onclick=()=>{S.selection="";call("replace");show("home")};
-  $("keys").innerHTML="Copy <kbd>↵</kbd> Back <kbd>esc</kbd>";
 }
 
 /* ---------- history ---------- */
@@ -260,8 +261,10 @@ function on(ev){
   if(ev.type==="notice")return toast(ev.text);
   if(ev.type==="stop_pressed"&&run&&!run.result)return call("stop");
   if(!run)return;
+  if(ev.type==="waiting"){$("pilltext").textContent=ev.on?"Waiting for you to pause…":"Carrying on…";return}
+  if(ev.type==="typing"){$("pilltext").textContent="Typing “"+ev.text+"”";return}
   if(ev.type==="thinking"){run.thinking=true;mark("thinking");state("Thinking","busy");$("pilltext").textContent="Thinking…";live()}
-  if(ev.type==="step"){run.thinking=false;run.steps[ev.n]=ev;step(ev.n,ev);const p=$("pilltext");p.textContent=ev.text;p.classList.remove("swap");void p.offsetWidth;p.classList.add("swap");if(ev.state==="now")live()}
+  if(ev.type==="step"){run.thinking=false;run.steps[ev.n]=ev;step(ev.n,ev);$("pillsub").textContent=`Step ${ev.n+1} · ${run.task}`;const p=$("pilltext");p.textContent=ev.text;p.classList.remove("swap");void p.offsetWidth;p.classList.add("swap");if(ev.state==="now")live()}
   if(ev.type==="noted"){run.notes.push(ev.text);if(view==="run")show("run")}
   if(ev.type==="correct"){show("run");$("note")?.focus();state("Paused. Type a correction, or press Enter to carry on","wait")}
   if(ev.type==="undo_available")run.undo=true;

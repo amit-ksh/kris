@@ -3,6 +3,7 @@ import json
 import pathlib
 import sys
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QFormLayout, QLabel, QLineEdit, QListWidget, QPlainTextEdit, QPushButton, QWidget
 
 app = QApplication(sys.argv)
@@ -60,6 +61,8 @@ if "select" in sys.argv[2:]:
     notes.textChanged.connect(on_edit)
 
 out.write_text(json.dumps(log))
+if "quiet" in sys.argv:                  # appear without taking the keyboard from whoever is working
+    window.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
 window.show()
 if "select" in sys.argv[2:]:
     window.activateWindow()

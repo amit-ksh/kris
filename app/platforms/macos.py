@@ -76,6 +76,15 @@ class Mac(Platform):
             return ""
         return str(attr(focused, "AXSelectedText") or "")[:20000]
 
+    def window_rect(self):
+        root = attr(AXUIElementCreateApplication(self.pid), "AXFocusedWindow") if self.pid else None
+        position, size = (attr(root, "AXPosition"), attr(root, "AXSize")) if root else (None, None)
+        if not position or not size:
+            return None
+        _, point = AXValueGetValue(position, kAXValueCGPointType, None)
+        _, extent = AXValueGetValue(size, kAXValueCGSizeType, None)
+        return (point.x, point.y, extent.width, extent.height)
+
     def click(self, element):
         self._focus()
         if AXUIElementPerformAction(element.ref, "AXPress"):

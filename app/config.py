@@ -28,6 +28,7 @@ DEFAULTS = {
     "theme": "auto",
     "microphone": "",        # empty means the system default
     "translate_to": "hi-IN",
+    "work_mode": "auto",     # "auto", "watch" (show the pointer) or "background" (quiet, never comes forward)
     "hotkey": "<ctrl>+<alt>+k",
     "stop_hotkey": "<ctrl>+<alt>+.",
 }

@@ -86,7 +86,24 @@ def transcribe(key: str, audio: bytes, post=requests.post) -> tuple:
 
 SCRIPTS = [("ऀ-ॿ", "hi-IN"), ("ঀ-৿", "bn-IN"), ("਀-੿", "pa-IN"), ("઀-૿", "gu-IN"),
            ("଀-୿", "od-IN"), ("஀-௿", "ta-IN"), ("ఀ-౿", "te-IN"), ("ಀ-೿", "kn-IN"), ("ഀ-ൿ", "ml-IN")]
-HINGLISH = re.compile(r"\b(hai|hoon|gaya|gayi|kar|karo|diya|nahi|mein|aur|kiya|raha|theek)\b", re.I)
+HINGLISH = re.compile(r"\b(hai|hain|hoon|gaya|gayi|kar|karo|kardo|karna|diya|nahi|nahin|mein|aur|kiya|raha|rahi|theek|kya|kyun|kaise|mera|meri|mere|"
+                      r"mujhe|yeh|isko|usko|iska|wala|wali|bhejo|kholo|banao|dikhao|likho|likh|bharo|hatao|batao|chahiye|abhi|aaj)\b", re.I)
+NAMES = {"hi-IN": "Hindi", "bn-IN": "Bengali", "pa-IN": "Punjabi", "gu-IN": "Gujarati", "od-IN": "Odia",
+         "ta-IN": "Tamil", "te-IN": "Telugu", "kn-IN": "Kannada", "ml-IN": "Malayalam"}
+
+def reply_rule(text: str) -> str:
+    """Tell the model which language to answer in, going by what the user just wrote or said."""
+    for block, code in SCRIPTS:
+        if re.search(f"[{block}]", text):
+            rule = f"The user is writing in {NAMES[code]}. Answer in {NAMES[code]}, in its own script."
+            break
+    else:
+        if HINGLISH.search(text):
+            rule = "The user is writing in Hinglish. Answer in Hinglish: Hindi in English letters, never in Devanagari."
+        else:
+            rule = ("Answer in the same language and script as the user's words. If they wrote English, "
+                    "answer in plain English with no Hindi words.")
+    return ("\nLanguage: " + rule + " This is for your summaries and questions. Text you type into apps follows what the task asks for.")
 
 def language_of(text: str) -> str:
     for block, code in SCRIPTS:

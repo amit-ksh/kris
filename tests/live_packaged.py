@@ -90,14 +90,14 @@ try:
     check("app opens its window", bool(hwnd))
     with auto.UIAutomationInitializerInThread():
         steps = [("sign-in screen", "Explore the demo"), ("demo sign-in reaches the screen", "Sort the practice"),
-                 ("task shows its approval card", "Approve"), ("approved task reports the result", "Ho gaya")]
+                 ("task shows its approval card", "Approve"), ("approved task reports the result", "Done")]
         time.sleep(3)
         for name, text in steps:
             control = wait_for(hwnd, text)
             check(name, bool(control), text)
             if not control:
                 break
-            if text != "Ho gaya":
+            if text != "Done":
                 time.sleep(0.8)
                 press(control)
         # hide it, then open the app a second time as a user would

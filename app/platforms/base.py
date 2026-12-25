@@ -47,7 +47,13 @@ class PlatformError(Exception):
     pass
 
 class Platform:
+    on_type = None                  # called with the text so far, while typing
+    on_wait = None                  # called while waiting for you to pause
+    work_mode = "auto"
+
     def remember_target(self): ...
+    def window_rect(self): return None
+    def visible(self, rect) -> bool: return True
     def snapshot(self) -> Snapshot: raise PlatformError("Screen control is not available on this system.")
     def click(self, element: Element): raise PlatformError("Not supported.")
     def type_text(self, element: Element, text: str): raise PlatformError("Not supported.")

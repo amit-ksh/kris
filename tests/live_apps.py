@@ -30,6 +30,7 @@ from app.config import Settings
 from app.platforms.base import PlatformError
 from app.platforms.files import Files
 from app.providers import SARVAM
+from app.platforms import windows
 
 shots = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else work
 only = set(sys.argv[2:])
@@ -128,6 +129,22 @@ def locked(platform, hwnd):
 pump(3)
 platform = kris.platform
 
+def who(form, mine):
+    """Whose window is in front now: tells a Kris fault apart from you simply working."""
+    now = user32.GetForegroundWindow()
+    return "the form" if now == form else "the test window" if now == mine else "another program"
+
+def in_front(widget):
+    """Windows may refuse focus to a new window, so insist, or the checks below mean nothing."""
+    widget.show()
+    for _ in range(10):
+        windows.give_back(int(widget.winId()))
+        pump(0.3)
+        if user32.GetForegroundWindow() == int(widget.winId()):
+            return int(widget.winId())
+    print("  could not bring the test's own window to the front")
+    return 0
+
 # 1. Typing must not take the keyboard away from what you are doing
 if wanted("focus"):
     log = work / "form.json"
@@ -141,10 +158,8 @@ if wanted("focus"):
         platform.target = hwnd
         decoy = QLineEdit()
         decoy.setWindowTitle("You are typing here")
-        decoy.show()
-        decoy.activateWindow()
-        pump(0.8)
-        before = user32.GetForegroundWindow()
+        pump(0.5)
+        before = in_front(decoy)
         with platform.thread():
             name = next(e for e in platform.snapshot().elements if e.role == "textbox" and e.name == "Name")
             platform.type_text(name, "Asha")
@@ -152,8 +167,51 @@ if wanted("focus"):
         value = next(e for e in read(platform).elements if e.role == "textbox" and e.name == "Name").value
         check("focus: reading and typing leave your window in front",
               user32.GetForegroundWindow() == before and value == "Asha" and decoy.text() == "",
-              f"field={value!r}, moved={user32.GetForegroundWindow() != before}")
+              f"field={value!r}, in front: {who(hwnd, before)}")
         decoy.close()
+    finally:
+        form.terminate()
+
+# 1b. Pressing a button uses neither your mouse nor your foreground window
+if wanted("focus"):
+    log = work / "press.json"
+    form = subprocess.Popen([sys.executable, str(pathlib.Path(__file__).with_name("practice_form.py")), str(log)])
+    try:
+        for _ in range(60):
+            pump(0.25)
+            hwnd = user32.FindWindowW(None, "Kris Practice Form")
+            if hwnd:
+                break
+        platform.target = hwnd
+        cover = QLineEdit()                 # your window, sitting on top of the form
+        cover.setWindowTitle("You are working here")
+        cover.resize(900, 700)
+        pump(0.5)
+        in_front(cover)
+        before, mouse, after = user32.GetForegroundWindow(), wintypes.POINT(), wintypes.POINT()
+        user32.GetCursorPos(ctypes.byref(mouse))
+        with platform.thread():
+            save = next(e for e in platform.snapshot().elements if e.name == "Save")
+            platform.click(save)
+        pump(0.8)
+        user32.GetCursorPos(ctypes.byref(after))
+        saved = json.loads(log.read_text()).get("saved")
+        moved = abs(after.x - mouse.x) + abs(after.y - mouse.y)
+        check("click: presses a covered button without your mouse or window",
+              saved is not None and before != hwnd and user32.GetForegroundWindow() == before,
+              f"saved={saved is not None}, in front: {who(hwnd, before)}, mouse moved {moved}px")
+        with platform.thread():             # keys need the window: borrowed, then handed back
+            name = next(e for e in platform.snapshot().elements if e.role == "textbox" and e.name == "Name")
+            platform.click(name)
+        before = in_front(cover)
+        with platform.thread():
+            platform.press_keys("k")
+        pump(0.8)
+        with platform.thread():
+            value = next(e.value for e in platform.snapshot().elements if e.role == "textbox" and e.name == "Name")
+        check("keys: borrows the window, then gives yours back",
+              value.lower() == "k" and user32.GetForegroundWindow() == before and before != hwnd, f"field={value!r}")
+        cover.close()
     finally:
         form.terminate()
 

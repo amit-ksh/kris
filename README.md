@@ -30,6 +30,9 @@ Try: “Downloads folder ki files ko type ke hisaab se folders mein rakho”.
 ## What it does
 
 - Reads the window you are in, then clicks, types and presses keys.
+- Works while you do: it presses and fills without your mouse or keyboard, with Auto, Watch and Background modes.
+- Shows itself as a peacock-feather pointer that moves differently when it reads, types, clicks, waits or needs you.
+- Answers in the language you use (English, Hindi, Hinglish and more); the app itself is in English.
 - Lists, moves and deletes files inside your everyday folders. Deletes go to the Recycle Bin; moves can be undone.
 - Voice in and spoken replies through Sarvam.
 - Select text in any app and tap the shortcut: translate (11 languages), explain or summarise it, then copy, hear or replace it.

@@ -11,6 +11,7 @@ from .platforms.files import FileError
 from .providers import ProviderError
 from .tools import TOOLS
 from .usage import LimitReached
+from .voice import reply_rule
 
 PROMPT = """You are Kris, a careful desktop assistant. Complete the user's task by calling exactly one tool at a time.
 Rules:
@@ -20,10 +21,7 @@ Rules:
 - For files, use list_files, move_files and delete_files instead of clicking in a file manager.
 - Do not repeat an action that already worked. Verify the result, then call finish.
 - If the user declines an action, do not try to do it another way.
-- Reply and write summaries in the language and script the user used (Hinglish stays Hinglish).
 - A summary is one or two short plain sentences: no lists and no markdown."""
-
-SCREEN_TOOLS = ("get_screen", "look_at_screen", "open_app", "click", "type_text", "press_keys", "scroll")
 
 class Stopped(Exception):
     pass
@@ -56,6 +54,7 @@ class Agent:
         self._next = 0
         self.screen = None
         self.selection = ""                       # text selected when the user called Kris
+        self._waiting_shown = False
 
     # ----- talking to the user -----
     def stop(self):
@@ -138,11 +137,23 @@ class Agent:
         self.screen = self.platform.snapshot()
         return f"<screen>\n{self.screen.text()}\n</screen>"
 
+    def _typing(self, so_far: str):
+        self._check_stop()          # Stop works in the middle of a sentence too
+        self.emit({"type": "typing", "text": so_far[-60:]})
+
+    def _waiting_for_user(self, waiting: bool):
+        self._check_stop()
+        if waiting != self._waiting_shown:
+            self._waiting_shown = waiting
+            self.emit({"type": "waiting", "on": waiting})
+
     def _run_tool(self, tool, args, element):
         p, f = self.platform, self.files
+        p.on_wait = self._waiting_for_user
         if tool == "read_selection":
             return f"<selection>\n{plain(self.selection[:4000])}\n</selection>" if self.selection else "Nothing was selected."
         if tool == "get_screen":
+            self.emit({"type": "reading", "rect": p.window_rect()})
             return self._screen_text()
         if tool == "look_at_screen":
             if not self.settings["vision"]:
@@ -156,14 +167,24 @@ class Agent:
             return "<screen>" + plain(self._abandonable(lambda: self.provider.see(picture, question))) + "</screen>"
         if tool == "open_app":
             p.open_app(str(args["name"]))
+            self.emit({"type": "reading", "rect": p.window_rect()})
         elif tool in ("click", "type_text"):
             if element is None:
                 return "No such element. Call get_screen and use a number from it."
             if element.ref is not None:
                 self.emit({"type": "highlight", "rect": element.rect, "label": describe(tool, args, element)})
-                self.stopping.wait(0.8)
+                self.stopping.wait(0.4)         # long enough to see where it is going
                 self._check_stop()
-            p.click(element) if tool == "click" else p.type_text(element, str(args["text"]))
+            if tool == "click":
+                self.emit({"type": "clicked"})
+                p.click(element)
+            else:
+                self.emit({"type": "clicked"})
+                p.on_type = self._typing
+                try:
+                    p.type_text(element, str(args["text"]))
+                finally:
+                    p.on_type = None
         elif tool == "press_keys":
             p.press_keys(str(args["keys"]))
         elif tool == "scroll":
@@ -183,7 +204,7 @@ class Agent:
     # ----- the loop -----
     def run(self, task: str):
         """Returns (status, summary, steps)."""
-        messages = [{"role": "system", "content": PROMPT + system_note()}, {"role": "user", "content": task}]
+        messages = [{"role": "system", "content": PROMPT + system_note() + reply_rule(task)}, {"role": "user", "content": task}]
         steps, failures, status, summary = [], {}, "failed", ""
         self.stopping.clear()
         self.running.set()
@@ -198,6 +219,7 @@ class Agent:
                     while self.notes:
                         correction = self.notes.pop(0)
                         messages.append({"role": "user", "content": "Correction from the user while you work: " + correction})
+                        messages[0] = {"role": "system", "content": PROMPT + system_note() + reply_rule(correction)}
                         self.emit({"type": "noted", "text": correction})
                     self.emit({"type": "thinking"})
                     outgoing = self._trim(messages)
@@ -249,7 +271,7 @@ class Agent:
         text = describe(tool, args, element)
         number = len(steps)
         steps.append({"text": text, "state": "now"})
-        self.emit({"type": "step", "n": number, "text": text, "state": "now", "screen": tool in SCREEN_TOOLS})
+        self.emit({"type": "step", "n": number, "text": text, "state": "now", "tool": tool})
         state, ok = "done", True
         try:
             if tool == "ask_user":

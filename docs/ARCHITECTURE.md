@@ -8,7 +8,7 @@ Visual version: [architecture.html](architecture.html). This describes the code 
 flowchart LR
   U([User]) -- voice / text --> UI
   subgraph PC["Kris on your computer (Python, PySide6)"]
-    UI["UI: HTML in QtWebEngine"] <--> SHELL["main.py: window, tray, hotkeys, overlay, bridge"]
+    UI["UI: HTML in QtWebEngine"] <--> SHELL["main.py: window, tray, hotkeys, pointer, bridge"]
     SHELL --> AGENT["agent.py: look, think, check, act"]
     AGENT --> SAFE["safety.py"] --> TOOLS["tools: screen + files"]
     TOOLS --> PLAT["platforms/: Windows, macOS"]
@@ -28,7 +28,8 @@ flowchart LR
 
 | File | Job |
 |---|---|
-| `app/main.py` | Frameless window, tray and notifications, single instance, global hotkeys, highlight ring, compact pill, UI bridge |
+| `app/main.py` | Frameless window, tray and notifications, single instance, global hotkeys, work modes, compact pill, UI bridge |
+| `app/cursor.py`, `app/feather.py` | Kris's own pointer (a peacock feather), how it travels and how it moves in each situation |
 | `app/ui/` | Sign-in, ask, live steps, approvals, history, settings. Light, dark or automatic; the window is only as tall as its content |
 | `app/agent.py` | One tool call per turn, approvals, questions, stop, step limit |
 | `app/tools.py` | Tool schemas given to the model |
@@ -52,6 +53,30 @@ flowchart LR
 **While it works** you can type a correction. It is added to the conversation before the next action, a decision already in flight is thrown away, and a pending approval counts as declined. From the small pill, **Correct** (or Ctrl+Alt+K) holds the task until you send or cancel. Stop does not wait for the request in progress.
 
 The model is told the operating system, the date and which shortcut key to use.
+
+## Working alongside you
+
+Kris acts through accessibility where the app allows it, so your mouse and keyboard stay yours.
+
+| Action | How |
+|---|---|
+| Press a button, tick, select | UI Automation, no mouse |
+| Fill a text box | Value set directly, then read back |
+| Scroll | UI Automation where offered |
+| Keys, and controls with no such support | Waits until you have paused (0.9s), borrows the window, gives yours back. Gives up after a minute |
+| Opening an app | Stays behind if you were busy |
+
+Some apps jump forward when filled or pressed; Kris puts your window back straight away.
+
+| Mode | Behaviour |
+|---|---|
+| Auto (default) | Shows the pointer when you can see the target window, otherwise reports from the corner |
+| Watch | Always shows the pointer |
+| Background | No pointer. Progress in a corner pill, a notification (and speech, if on) when it needs you or finishes |
+
+The feather has a movement for each of: thinking, reading, travelling, typing, clicking, keys, opening, scrolling, files, asking, waiting for you, listening, done, failed.
+
+**Language.** The app's own text is English. Summaries and questions follow what you wrote or said (English, Hindi, Hinglish or another Indian language); `voice.reply_rule` tells the model which.
 
 ## Tap or hold
 
@@ -93,12 +118,13 @@ The limits are counted on this computer to protect your own credits. They are no
 | Ask | Send, pay, delete, submit and similar labels (English and some Hindi); moving or deleting files; replacing text already in a field; Enter in chat or mail windows; typing in or jumping to a browser address bar |
 | Allow | Everything else |
 
-- Clicks only land if the target app is what is under the pointer.
+- A mouse click (used only when accessibility offers no way) lands only if the target app is what is under the pointer.
+- Pressing and filling by accessibility also work while the target is behind your window; the same allow, ask, refuse check applies.
 - Screen and file text is marked as untrusted data in the prompt.
 - Approving needs a click or Ctrl+Enter, so a stray Enter approves nothing.
 - Stop: button, Esc, or Ctrl+Alt+. (takes effect before the next action).
 
-**Limits:** label matching can miss an icon-only or unusually named button. A terminal embedded inside another app (for example an editor) is not recognised. If you type while Kris is acting, your keys can land in the same window.
+**Limits:** label matching can miss an icon-only or unusually named button. A terminal embedded inside another app (for example an editor) is not recognised. While Kris borrows the window for key presses (a fraction of a second), your typing can land in it.
 
 ## What leaves the computer
 
@@ -117,11 +143,12 @@ Settings, history and usage stay in `%APPDATA%\Kris` (macOS: `~/Library/Applicat
 
 | Check | State |
 |---|---|
-| `python -m unittest discover -s tests -t .` | 41 offline tests |
+| `python -m unittest discover -s tests -t .` | 43 offline tests |
 | `python -m tests.live_e2e` | 17 checks: real app and Sarvam on a practice window and folder: tasks, correction, selection, translation, hold-to-talk |
-| `python -m tests.live_apps` | 18 checks: Calculator, Edge (including selected text), focus, sign-in, voice from the mic button, own agent |
-| `python -m tests.live_ui` | 35 checks: question card, Stop, correction, tap and hold, selected text, keys, delete, scroll, settings, limits, history, window, tray, notification, second launch, mic and expiry (scripted model, no credit) |
+| `python -m tests.live_apps` | 20 checks: Calculator, Edge (including selected text), focus, sign-in, voice from the mic button, own agent |
+| `python -m tests.live_ui` | 40 checks: work modes, question card, Stop, correction, tap and hold, selected text, keys, delete, scroll, settings, limits, history, window, tray, notification, second launch, mic and expiry (scripted model, no credit) |
 | `python -m tests.live_packaged` | 6 checks: clicks through the demo in `Kris.exe` and reopens it, the way a user would |
+| Window tests | Take keyboard focus: do not type while they run |
 | Packaged `Kris.exe` | Built and launched |
 | Spoken input from a real microphone | Not verified: the test signal was near silent. Kris now says so, and Settings can pick another microphone |
 | A signed-in mail account | Not tested; mail was a practice page in real Edge |

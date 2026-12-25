@@ -8,13 +8,13 @@ import time
 
 from PySide6.QtCore import QEvent, QLockFile, QMimeData, QObject, QPoint, QRect, Qt, QTimer, QUrl, Signal, Slot
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
-from PySide6.QtGui import QColor, QCursor, QDesktopServices, QFont, QGuiApplication, QIcon, QPainter, QPen
+from PySide6.QtGui import QCursor, QDesktopServices, QGuiApplication, QIcon
 from PySide6.QtWebChannel import QWebChannel
 from PySide6.QtWebEngineCore import QWebEnginePage
 from PySide6.QtWebEngineWidgets import QWebEngineView
-from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QWidget
+from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
-from . import demo, hotkeys as keyboard_chords, safety, secrets, translate, voice
+from . import cursor, demo, hotkeys as keyboard_chords, safety, secrets, translate, voice
 from .agent import Agent
 from .config import Settings, data_dir
 from .history import History
@@ -25,61 +25,10 @@ from .usage import LimitReached, Usage
 
 UI = pathlib.Path(__file__).parent / "ui"
 KEYS_URL = "https://indus.sarvam.ai/key-management"
-FULL, PILL = (720, 560), (448, 72)
+FULL, PILL = (620, 560), (372, 68)
+MOODS = {"get_screen": "read", "look_at_screen": "read", "list_files": "read", "read_selection": "read", "open_app": "open",
+         "type_text": "type", "scroll": "scroll", "press_keys": "keys", "move_files": "files", "delete_files": "files", "ask_user": "ask"}
 HOLD_MS = 350            # longer than this and the shortcut means "listen", not "show"
-
-class Overlay(QWidget):
-    """A click-through ring that shows where Kris is about to act."""
-    def __init__(self):
-        super().__init__(None, Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool
-                         | Qt.WindowType.WindowTransparentForInput | Qt.WindowType.WindowDoesNotAcceptFocus)
-        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
-        self.target, self.label, self.started = QRect(), "", 0.0
-        self.timer = QTimer(self, interval=16, timeout=self._tick)
-
-    def point(self, rect, label):
-        x, y, w, h = (int(v) for v in rect)
-        screen = QGuiApplication.primaryScreen()
-        for candidate in QGuiApplication.screens():
-            g, r = candidate.geometry(), candidate.devicePixelRatio()
-            if QRect(g.x(), g.y(), int(g.width() * r), int(g.height() * r)).contains(x + w // 2, y + h // 2):
-                screen = candidate
-        g, ratio = screen.geometry(), screen.devicePixelRatio()
-        self.setGeometry(g)
-        self.target = QRect(int((x - g.x()) / ratio), int((y - g.y()) / ratio), int(w / ratio), int(h / ratio))
-        self.label, self.started = label, time.time()
-        self.show()
-        self.timer.start()
-        return self.target.translated(g.topLeft())
-
-    def _tick(self):
-        if time.time() - self.started > 1.3:
-            self.timer.stop()
-            self.hide()
-        self.update()
-
-    def paintEvent(self, event):
-        age = time.time() - self.started
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        settle = 1 - min(1, age / 0.35)
-        box = self.target.adjusted(-5, -5, 5, 5).adjusted(*(int(v * settle * 22) for v in (-1, -1, 1, 1)))
-        painter.setPen(QPen(QColor("#3DD6B5"), 2.5))
-        painter.drawRoundedRect(box, 9, 9)
-        for k in range(2):
-            wave = (age * 1.3 + k * 0.5) % 1
-            painter.setPen(QPen(QColor(61, 214, 181, int(150 * (1 - wave))), 1.5))
-            grow = int(wave * 20)
-            painter.drawRoundedRect(box.adjusted(-grow, -grow, grow, grow), 9 + grow, 9 + grow)
-        painter.setFont(QFont("Segoe UI", 9, QFont.Weight.DemiBold))
-        width = painter.fontMetrics().horizontalAdvance(self.label) + 22
-        tag = QRect(box.left(), box.top() - 34 if box.top() > 40 else box.bottom() + 10, width, 24)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor("#0A1516"))
-        painter.drawRoundedRect(tag, 7, 7)
-        painter.setPen(QColor("#EEF7F4"))
-        painter.drawText(tag, Qt.AlignmentFlag.AlignCenter, self.label)
 
 class Page(QWebEnginePage):
     def acceptNavigationRequest(self, url, kind, main_frame):
@@ -107,8 +56,7 @@ class Window(QWebEngineView):
         self.load(QUrl.fromLocalFile(str(UI / "index.html")))
 
     def centre(self):
-        area = (QGuiApplication.screenAt(QCursor.pos()) or QGuiApplication.primaryScreen()).availableGeometry()
-        self.move(area.center().x() - self.width() // 2, area.top() + max(20, int(area.height() * 0.17)))
+        self.move(cursor.beside((self.width(), self.height()), QCursor.pos()))
 
     def hideEvent(self, event):
         self.bridge.cancel_mic()      # a hidden Kris is never listening
@@ -135,7 +83,9 @@ class Kris(QObject):
         self.busy = False
         self.listening = False
         self.height = FULL[1]
-        self.window = self.overlay = self.tray = None
+        self.window = self.pointer = self.frame = self.tray = None
+        self.target_box = QRect()                 # what the pointer is on, so nothing of ours covers it
+        self.background = False                   # working behind your own window
         self.full_position = None
         self.recorder = voice.Recorder(on_level=lambda v: self.send({"type": "level", "value": v}))
         self.internal.connect(self._on_main)
@@ -155,19 +105,63 @@ class Kris(QObject):
 
     def _on_main(self, event):
         kind = event["type"]
+        hidden = self.window is not None and not self.window.isVisible()       # before anything reveals it
+        if kind in ("highlight", "reading") and self.pointer and event.get("rect"):
+            mode = self.settings["work_mode"]
+            self.background = mode == "background" or (mode == "auto" and not self.platform.visible(event["rect"]))
+            if self.background:                 # behind your own window: do not draw over your work
+                self.pointer.stop_now()
+                self.frame.stop_now()
+                self.target_box = QRect()
+                if self.window and self.window.width() == PILL[0]:
+                    self._place_pill()
+                return
         if kind == "highlight":
-            if self.overlay:
-                where = self.overlay.point(event["rect"], event["label"])
-                if self.window and self.window.geometry().intersects(where):
-                    self._place_pill(top=True)
+            if self.pointer:
+                self.target_box = cursor.logical(event["rect"])
+                self.pointer.glide(self.target_box.center())
+                self.frame.around(self.target_box)
             return
-        if kind == "step" and event.get("screen"):
+        if kind == "clicked":
+            if self.pointer:
+                self.pointer.click()
+            return
+        if kind == "reading":
+            if self.pointer and event.get("rect"):
+                window = cursor.logical(event["rect"])
+                self.target_box = QRect()
+                self.pointer.glide(QPoint(window.left() + window.width() // 2, window.top() + min(140, window.height() // 3)))
+                self.frame.around(window, "scan")
+            return
+        if kind == "level" and self.holding and self.pointer:
+            self.pointer.listen(event["value"])
+        if self.pointer and self.pointer.isVisible():
+            if kind == "thinking":
+                self.pointer.think(True)
+            if kind == "step" and event["state"] == "now":
+                self.pointer.think(False)
+                self.pointer.feel(MOODS.get(event.get("tool"), "think"))
+                if event.get("tool") == "open_app":
+                    area = self.pointer.screen().availableGeometry()
+                    self.target_box = QRect()
+                    self.pointer.glide(QPoint(area.center().x(), area.bottom() - 90))
+            if kind in ("approval", "question"):
+                self.pointer.think(False)
+                self.pointer.feel("ask")
+            if kind == "waiting":
+                self.pointer.feel("wait" if event["on"] else "think")
+            if kind == "typing":
+                self.pointer.feel("type")
+            if kind == "done":
+                self.pointer.think(False)
+                self.pointer.feel("done" if event["status"] == "done" else "fail")
+                self.pointer.leave(1.4)
+        if kind == "step":
             self._compact(True)
         if kind in ("approval", "question", "done"):
-            self._compact(False)
+            self._compact(False, reveal=not (kind == "done" and hidden))     # hidden stays hidden
             if self.window and not self.window.isVisible() and kind != "done":
-                self.window.show()
-                self.window.raise_()
+                self._reveal()
         if kind == "chord_down":
             context = self.read_context()           # before anything of ours takes the focus
             if context is not None:
@@ -189,28 +183,72 @@ class Kris(QObject):
             return self.do_stop({})
         if kind == "spoken":
             return self._spoken(event["text"], event.get("error", ""))
-        if kind == "done" and self.tray and self.window and not self.window.isVisible():
+        if kind == "done" and self.tray and (hidden or self.background):
             self.tray.showMessage("Kris", event["summary"][:200], self.tray.icon(), 8000)
+        if kind in ("approval", "question") and self.background:
+            need = event.get("title") or event.get("text") or ""
+            if self.tray:
+                self.tray.showMessage("Kris needs you", need[:200], self.tray.icon(), 8000)
+            self._say("Kris needs your OK. " + need)
         self.event.emit(json.dumps(event))
 
-    def _place_pill(self, top=False):
-        area = self.window.screen().availableGeometry()
-        self.window.move(area.center().x() - PILL[0] // 2, area.top() + 4 if top else area.bottom() - PILL[1] - 8)
+    def _say(self, text):
+        """A short spoken update, only if spoken replies are on."""
+        key = self.sarvam_key()
+        if not (key and self.settings["speak"]):
+            return
 
-    def _compact(self, on):
+        def work():
+            try:
+                self.usage.add(tts_chars=voice.speak(key, text))
+            except Exception:
+                pass                # an update that cannot be spoken is still on screen
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def anchor(self) -> QPoint:
+        if self.pointer and self.pointer.isVisible():
+            return self.pointer.destination()
+        return QCursor.pos()
+
+    def _place_pill(self):
+        if self.background:
+            area = self.window.screen().availableGeometry()
+            return self.window.move(area.right() - PILL[0] - 8, area.bottom() - PILL[1])
+        busy_pointer = self.pointer and self.pointer.isVisible()
+        self.window.move(cursor.beside(PILL, self.anchor(), self.target_box if busy_pointer else None))
+
+    def _follow(self, tip):
+        """The caption travels with the pointer."""
+        if self.window and self.window.isVisible() and self.window.width() == PILL[0]:
+            self.window.move(cursor.beside(PILL, tip, self.target_box if tip == self.pointer.destination() else None))
+
+    def _reveal(self):
+        """Put Kris on screen without taking the keyboard, so typing elsewhere carries on."""
+        self.window.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
+        self.window.show()
+        self.window.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, False)
+        self.window.raise_()
+
+    def _compact(self, on, reveal=True):
         if not self.window or on == (self.window.width() == PILL[0]):
             return
         if on:
-            self.full_position = self.window.pos()
             self.event.emit(json.dumps({"type": "compact", "on": True}))
             self.window.resize(*PILL)
             self._place_pill()
         else:
+            if self.background:
+                area = self.window.screen().availableGeometry()
+                where = QPoint(area.right() - FULL[0] - 8, area.bottom() - self.height - 8)
+            else:
+                where = cursor.beside((FULL[0], self.height), self.anchor(),
+                                      self.target_box if self.pointer and self.pointer.isVisible() else None)
             self.window.resize(FULL[0], self.height)
-            self.window.move(self.full_position or QPoint(80, 80))
+            self.window.move(where)
             self.event.emit(json.dumps({"type": "compact", "on": False}))
-            self.window.show()
-            self.window.raise_()      # shown, but not focused: a stray Enter must not approve anything
+            if reveal:
+                self._reveal()
 
     def toggle(self):
         if not self.window:
@@ -259,6 +297,11 @@ class Kris(QObject):
         self.listening = self.holding = True
         if self.busy and self.agent:
             self.agent.pause()
+        if self.pointer:
+            if not self.busy:
+                self.target_box = QRect()
+            self.pointer.appear(QCursor.pos())
+            self.pointer.listen(0.0)
         self._island("Listening… release to " + ("correct" if self.busy else "run"), True)
         self.hold_limit.start(voice.MAX_SECONDS * 1000)
 
@@ -268,9 +311,7 @@ class Kris(QObject):
             return
         self._compact(True)
         if not self.window.isVisible():
-            self.window.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
-            self.window.show()
-            self.window.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, False)
+            self._reveal()
         self.window.raise_()
         self.event.emit(json.dumps({"type": "island", "text": text, "listening": listening}))
 
@@ -279,12 +320,13 @@ class Kris(QObject):
         if self.busy and self.agent:
             self.agent.resume()
             return self._island("Carrying on…")
+        if self.pointer:
+            self.pointer.stop_now()
         if not self.window:
             return
         self.window.hide()
         if self.window.width() == PILL[0]:
             self.window.resize(FULL[0], self.height)
-            self.window.move(self.full_position or QPoint(80, 80))
             self.event.emit(json.dumps({"type": "compact", "on": False}))
 
     def hold_end(self):
@@ -292,6 +334,8 @@ class Kris(QObject):
         if not self.holding:
             return
         self.holding = self.listening = False
+        if self.pointer:
+            self.pointer.listen(-1)
         audio, seconds = self.recorder.stop()
         if seconds < 0.4:
             return self._dismiss()
@@ -314,6 +358,8 @@ class Kris(QObject):
 
     def _spoken(self, text, error=""):
         if error or not text:
+            if self.pointer and not self.busy:
+                self.pointer.leave()
             self._compact(False)
             if self.window:
                 self.window.show()
@@ -331,6 +377,8 @@ class Kris(QObject):
             return
         if not self.busy:
             self.platform.remember_target()
+        if not self.window.isVisible() and self.window.width() != PILL[0]:
+            self.window.move(cursor.beside((FULL[0], self.height), QCursor.pos()))     # open where you are
         self.selection = selection
         self.event.emit(json.dumps({"type": "selection", "selection": self.preview(), "length": len(selection)}))
         self.window.show()
@@ -392,8 +440,8 @@ class Kris(QObject):
                     result = translate.translate(key, text, language)
                     self.usage.add(requests=1, translate_chars=min(len(text), translate.MAX_TEXT))
                 else:
-                    instruction = {"explain": "Explain this simply, in the language of the text unless it is English.",
-                                   "summarise": "Summarise this in a few short sentences, in the language of the text."}[action]
+                    instruction = {"explain": "Explain this simply, in the same language and script as the text.",
+                                   "summarise": "Summarise this in a few short sentences, in the same language and script as the text."}[action]
                     result = self.provider().ask(instruction, text[:12000])
                 self.result = ("" if copied else text, result, language if action == "translate" else "")
                 reply(ok=True, text=result, replace=action == "translate" and not copied and len(text) <= translate.MAX_TEXT,
@@ -529,7 +577,7 @@ class Kris(QObject):
         return self.state()
 
     def do_settings(self, data):
-        allowed = {"speak", "ask_moves", "vision", "history", "theme", "limits", "microphone", "translate_to"}
+        allowed = {"speak", "ask_moves", "vision", "history", "theme", "limits", "microphone", "translate_to", "work_mode"}
         self.settings.update({k: v for k, v in data.get("values", {}).items() if k in allowed})
         return self.state()
 
@@ -554,6 +602,18 @@ class Kris(QObject):
             return
         self.agent.selection = "" if demo_mode else self.selection
         self.busy = True
+        self.platform.work_mode = self.settings["work_mode"]
+        self.background = self.settings["work_mode"] == "background"
+        if self.pointer and not self.background:    # Kris takes its own pointer and gets out of the middle
+            self.target_box = QRect()
+            self.pointer.appear(QCursor.pos())
+            self.pointer.think(True)
+        self._compact(True)
+        if not demo_mode and self.window and self.window.isActiveWindow() and self.platform.window_title():
+            try:
+                self.platform.bring_to_front()      # you can carry on typing straight away
+            except base.PlatformError:
+                pass
         threading.Thread(target=self._run, args=(self.agent, task, demo_mode), daemon=True).start()
 
     def _run(self, agent, task, demo_mode):
@@ -582,18 +642,25 @@ class Kris(QObject):
     def do_note(self, data):
         if self.agent and self.busy:
             self.agent.note(data.get("text", ""))
+            self._compact(True)
 
     def do_resume(self, data):
         if self.agent:
             self.agent.resume()
+            if self.busy:
+                self._compact(True)
 
     def do_stop(self, data):
         if self.agent:
             self.agent.stop()
+        if self.frame:
+            self.frame.stop_now()
 
     def do_reply(self, data):
         if self.agent:
             self.agent.reply(data.get("id"), data.get("value"))
+            if self.busy:
+                self._compact(True)
 
     def do_undo(self, data):
         files = self.agent.files if self.agent else self.files
@@ -603,6 +670,10 @@ class Kris(QObject):
         """Drop whatever is being recorded. Called whenever the listening screen goes away."""
         if self.listening:
             self.listening = False
+            if self.pointer:
+                self.pointer.listen(-1)
+                if not self.busy:
+                    self.pointer.leave()
             self.recorder.stop()
             self.event.emit(json.dumps({"type": "mic_cancelled"}))
 
@@ -685,7 +756,8 @@ def ask_running_instance_to_show():
 def build(app, settings=None):
     kris = Kris(app, settings)
     kris.window = Window(kris)
-    kris.overlay = Overlay()
+    kris.pointer, kris.frame = cursor.Pointer(), cursor.Frame()
+    kris.pointer.moved.connect(lambda tip: kris._follow(tip))
     return kris
 
 def tray_for(app, kris, icon):
