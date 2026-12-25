@@ -25,7 +25,7 @@ import requests
 import sounddevice
 from PySide6.QtWidgets import QApplication, QLineEdit
 
-from app import main, secrets, voice
+from app import main, safety, secrets, voice
 from app.config import Settings
 from app.platforms.base import PlatformError
 from app.platforms.files import Files
@@ -214,6 +214,83 @@ if wanted("focus"):
         cover.close()
     finally:
         form.terminate()
+
+# 1c. Cells, double-click and right-click on real controls
+if wanted("grid"):
+    log = work / "grid.json"
+    form = subprocess.Popen([sys.executable, str(pathlib.Path(__file__).with_name("practice_form.py")), str(log), "grid"])
+    saved = lambda: json.loads(log.read_text())
+    try:
+        for _ in range(60):
+            pump(0.25)
+            hwnd = user32.FindWindowW(None, "Kris Practice Form")
+            if hwnd:
+                break
+        platform.target = hwnd
+        in_window = lambda role, name: next((e for e in platform.snapshot().elements if e.role == role and e.name == name), None)
+        with platform.thread():
+            filled = in_window("row", "Rent 5000")
+            check("cells: a filled cell asks before it is replaced",
+                  filled is not None and safety.check("type_text", {"text": "1"}, filled, "Sheet")[0] == safety.ASK)
+            empty = next(e for e in platform.snapshot().elements if e.role == "row" and not e.name)
+            platform.type_text(empty, "900")
+        pump(0.8)
+        check("cells: text goes into an empty cell", saved().get("cell", "").endswith("=900"), saved().get("cell", "nothing"))
+        with platform.thread():
+            platform.click(in_window("listitem", "Invoice"))
+            pump(0.5)
+            check("list: one click only selects", "opened" not in saved())
+            platform.click(in_window("listitem", "Report"), "double")
+        pump(0.8)
+        check("list: a double-click opens", saved().get("opened") == "Report", str(saved().get("opened")))
+        with platform.thread():
+            platform.click(in_window("listitem", "Invoice"), "right")
+            pump(0.8)
+            item = in_window("menuitem", "Archive it")
+            check("menu: a right-click menu can be read", item is not None)
+            if item:
+                platform.click(item)
+        pump(0.8)
+        check("menu: an item in it works", saved().get("menu") == "Archive it")
+    except PlatformError as error:          # usually another window moved over the form: say so and carry on
+        check("cells and clicks: finished", False, str(error))
+    finally:
+        form.terminate()
+
+# 1d. File Explorer, on a throwaway folder
+if wanted("explorer"):
+    folder = work / "kris-explorer-test"
+    (folder / "Inner folder").mkdir(parents=True)
+    (folder / "plain note.txt").write_text("practice")
+    before = set(windows.open_windows())
+    subprocess.Popen(["explorer.exe", str(folder)])
+    view = 0
+    try:
+        for _ in range(60):
+            pump(0.25)
+            view = next((h for h, t in windows.open_windows().items() if h not in before and folder.name in t), 0)
+            if view:
+                break
+        platform.target = view
+        pump(1.5)
+        with platform.thread():
+            items = {e.name: e for e in platform.snapshot().elements if e.role == "listitem"}
+            note = next((e for n, e in items.items() if n.startswith("plain note")), None)
+            inner = items.get("Inner folder")
+            title = platform.window_title()
+            open_before = set(windows.open_windows())
+            platform.click(note)
+            pump(1.5)
+            check("explorer: one click selects a file and opens nothing", set(windows.open_windows()) <= open_before and title.endswith("[files]"), title[-30:])
+            check("explorer: opening asks first", safety.check("click", {"how": "double"}, inner, title)[0] == safety.ASK)
+            platform.click(inner, "double")
+        pump(1.5)
+        check("explorer: a double-click goes into a folder", "Inner folder" in platform.window_title())
+    except PlatformError as error:
+        check("explorer: finished", False, str(error))
+    finally:
+        if view:
+            user32.PostMessageW(view, 0x10, 0, 0)       # only the window this test opened
 
 # 2. Calculator, a real Windows Store app
 if wanted("calculator"):

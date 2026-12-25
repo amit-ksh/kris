@@ -17,7 +17,7 @@ flowchart LR
     SHELL --> STORE["settings, keychain, usage, history"]
   end
   AGENT <--> PROV["providers.py"]
-  PROV <--> SARVAM["Sarvam: sarvam-105b, gemma4"]
+  PROV <--> SARVAM["Sarvam: sarvam-105b-conversations, gemma4"]
   PROV <--> OWN["Your own OpenAI-compatible agent"]
   VOICE <--> SV["Sarvam: saaras:v4, bulbul:v3"]
   PLAT <--> APPS[(Apps)]
@@ -54,6 +54,12 @@ flowchart LR
 **While it works** you can type a correction. It is added to the conversation before the next action, a decision already in flight is thrown away, and a pending approval counts as declined. From the small pill, **Correct** (or Ctrl+Alt+K) holds the task until you send or cancel. Stop does not wait for the request in progress.
 
 The model is told the operating system, the date and which shortcut key to use.
+
+**Progress notes.** Each action call carries a few words on what is done and what it adds. Without them the model took a half-finished result for a mistake and undid it: on a five-press Calculator sum, the reasoning model managed about 2 in 6, the conversational model with notes about 8 in 10. Multi-step work is still not fully reliable.
+
+**Memory.** The previous task, what was done and its result are passed to the next task as data (`<earlier>`), for 30 minutes, held in memory only and cleared on sign-out.
+
+**Clicks.** One click on a list, tree or grid item selects it. Double-click and right-click use a real mouse; a right-click keeps the window in front until the menu is used. Menus and dialogs the window opens are read as part of it.
 
 ## Working alongside you
 
@@ -116,7 +122,7 @@ On a tap or hold, the selection in the window in front is read through accessibi
 | | Sarvam (default) | Own agent |
 |---|---|---|
 | Endpoint | `api.sarvam.ai/v2` | Any OpenAI-compatible `/chat/completions` |
-| Model | `sarvam-105b` for actions, `sarvam-105b-conversations` for plans and explanations, `gemma4` for screenshots | Yours; needs tool calling |
+| Model | `sarvam-105b-conversations`, `gemma4` for screenshots | Yours; needs tool calling |
 | Key | Keychain or `SARVAM_API_KEY` | Keychain; optional for local servers |
 | Address rule | fixed | https, or http for localhost only |
 | Daily limits | 40 tasks, 400 requests, 400k tokens (editable) | none (step limit still applies) |
@@ -127,8 +133,8 @@ The limits are counted on this computer to protect your own credits. They are no
 
 | Verdict | When |
 |---|---|
-| Refuse | Password, OTP, card fields; banking pages; shells, terminals, REPLs (also never picked when opening an app); Win+R and similar |
-| Ask | Send, pay, delete, submit and similar labels (English and some Hindi); moving or deleting files; replacing text already in a field; Enter in chat or mail windows; typing in or jumping to a browser address bar |
+| Refuse | Password, OTP, card fields; banking pages; shells, terminals, REPLs (also never picked when opening an app); Win+R and similar; opening a program or script by double-click; "Run as administrator" |
+| Ask | Send, pay, delete, submit and similar labels (English and some Hindi); moving or deleting files; replacing text already in a field or spreadsheet cell; opening anything from File Explorer or the desktop (double-click, Enter, Open); Enter in chat or mail windows; typing in or jumping to a browser address bar |
 | Allow | Everything else |
 
 - A mouse click (used only when accessibility offers no way) lands only if the target app is what is under the pointer.
@@ -156,9 +162,9 @@ Settings, history and usage stay in `%APPDATA%\Kris` (macOS: `~/Library/Applicat
 
 | Check | State |
 |---|---|
-| `python -m unittest discover -s tests -t .` | 49 offline tests |
+| `python -m unittest discover -s tests -t .` | 53 offline tests |
 | `python -m tests.live_e2e` | 17 checks: real app and Sarvam on a practice window and folder: tasks, correction, selection, translation, hold-to-talk |
-| `python -m tests.live_apps` | 20 checks: Calculator, Edge (including selected text), focus, sign-in, voice from the mic button, own agent |
+| `python -m tests.live_apps` | 29 checks: cells, double-click, right-click menu, File Explorer, Calculator, Edge (including selected text), focus, sign-in, voice from the mic button, own agent |
 | `python -m tests.live_ui` | 40 checks: work modes, question card, Stop, correction, tap and hold, selected text, keys, delete, scroll, settings, limits, history, window, tray, notification, second launch, mic and expiry (scripted model, no credit) |
 | `python -m tests.offscreen_ui` | 13 checks: the real interface with Qt drawing off-screen (choices, preview, local command, glow, scan, guide); takes no focus |
 | `python -m tests.live_packaged` | 6 checks: clicks through the demo in `Kris.exe` and reopens it, the way a user would |

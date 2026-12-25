@@ -18,6 +18,6 @@ Track: Stop Procrastinating. Rehearse once: record only what worked in your rehe
 | 1:35 | A practice page with a Send button; decline it | "Sending is always my decision." |
 | 1:45 | Settings: provider and limits | "Sarvam by default, or your own agent." |
 
-**Sarvam products used:** `sarvam-105b` (tool calling), Saaras v4 (speech to text), Bulbul v3 (text to speech), Mayura v1 (translation), `gemma4` on Sarvam (screenshots).
+**Sarvam products used:** `sarvam-105b-conversations` (tool calling), Saaras v4 (speech to text), Bulbul v3 (text to speech), Mayura v1 (translation), `gemma4` on Sarvam (screenshots).
 
 **State honestly:** tested on Windows. The macOS version has not been run on a Mac.

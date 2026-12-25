@@ -57,7 +57,7 @@ class Platform:
     def user_did(self, tool, args, element) -> bool: return False      # without this, guide mode waits for "Next"
     def follow_user(self, tool, args): ...
     def snapshot(self) -> Snapshot: raise PlatformError("Screen control is not available on this system.")
-    def click(self, element: Element): raise PlatformError("Not supported.")
+    def click(self, element: Element, how: str = "single"): raise PlatformError("Not supported.")
     def type_text(self, element: Element, text: str): raise PlatformError("Not supported.")
     def press_keys(self, keys: str): raise PlatformError("Not supported.")
     def scroll(self, element: Element | None, direction: str): raise PlatformError("Not supported.")

@@ -87,6 +87,7 @@ class Kris(QObject):
         self.target_box = QRect()                 # what the pointer is on, so nothing of ours covers it
         self.background = False                   # working behind your own window
         self.guiding = False                      # pointing things out instead of doing them
+        self.last = None                          # (when, record) of the previous task, in memory only
         self.full_position = None
         self.recorder = voice.Recorder(on_level=lambda v: self.send({"type": "level", "value": v}))
         self.internal.connect(self._on_main)
@@ -667,6 +668,7 @@ class Kris(QObject):
 
     def do_signout(self, data):
         self.do_stop({})
+        self.last = None
         secrets.forget("sarvam")
         secrets.forget("custom")
         self.settings.update({"signed_in": "", "provider": "sarvam"})
@@ -720,9 +722,17 @@ class Kris(QObject):
                 pass
         threading.Thread(target=self._run, args=(self.agent, task, demo_mode), daemon=True).start()
 
+    def _earlier(self) -> str:
+        """The previous task, if it was recent enough that "do the same" would mean it."""
+        return self.last[1] if self.last and time.time() - self.last[0] < 30 * 60 else ""
+
     def _run(self, agent, task, demo_mode):
         try:
-            status, summary, steps = agent.run(task)
+            earlier = "" if demo_mode else self._earlier()
+            status, summary, steps = agent.run(task, earlier) if earlier else agent.run(task)
+            if not demo_mode:
+                done = "; ".join(s["text"] for s in steps if s["state"] == "done")[:600]
+                self.last = (time.time(), f"Task: {task[:300]}\nDone: {done or 'nothing'}\nResult: {summary[:300]}")
             if not demo_mode and self.settings["history"]:
                 self.history.add(task, status, summary, [s["text"] for s in steps])
             key = self.sarvam_key()

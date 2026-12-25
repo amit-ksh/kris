@@ -52,7 +52,7 @@ footer{padding:60px 0 40px;color:var(--mut);font-size:12.5px}
 <h2>Providers <i>and limits</i></h2>
 <div style="overflow-x:auto"><table><tr><th></th><th>Sarvam, the default</th><th>Your own agent</th></tr>
 <tr><td>Endpoint</td><td>api.sarvam.ai/v2</td><td>Any OpenAI-compatible server</td></tr>
-<tr><td>Models</td><td>sarvam-105b, gemma4 for screenshots</td><td>Yours, with tool calling</td></tr>
+<tr><td>Models</td><td>sarvam-105b-conversations, gemma4 for screenshots</td><td>Yours, with tool calling</td></tr>
 <tr><td>Key</td><td>System keychain or SARVAM_API_KEY</td><td>System keychain, optional for local</td></tr>
 <tr><td>Daily limits</td><td>40 tasks, 400 requests, 400,000 tokens. Editable, counted on this computer</td><td>None. The step limit still applies</td></tr></table></div>
 
@@ -75,7 +75,7 @@ footer{padding:60px 0 40px;color:var(--mut);font-size:12.5px}
 
 <h2>Tested <i>and not</i></h2>
 <div class="lane">
-  <div class="surface"><b>Tested</b>49 offline tests, 40 window checks and a click-through of the packaged app. Live runs with Sarvam on a practice form, Calculator, a practice mail page in Edge, sign-in, voice from a generated sentence and two own-agent setups. The packaged Windows app.</div>
+  <div class="surface"><b>Tested</b>53 offline tests, 40 window checks and a click-through of the packaged app. Live runs with Sarvam on a practice form, Calculator, a practice mail page in Edge, sign-in, voice from a generated sentence and two own-agent setups. The packaged Windows app.</div>
   <div class="surface"><b>Not tested</b>macOS on a Mac. Speech from a real microphone. A signed-in mail account. Ollama or LM Studio.</div>
 </div>
 <footer>Kris · Built with Sarvam AI</footer>
@@ -94,7 +94,7 @@ const N={user:[250,35,"You","voice or text",["Speak or type a task","Approve, de
  files:[40,370,"Files","inside user folders",["Never overwrites","Deletes go to the Recycle Bin","Moves can be undone"]],
  store:[40,170,"Storage","keys · limits",["Keys in the system keychain","Settings, history and usage on disk"]],
  sv:[665,270,"Sarvam voice","saaras · bulbul",["saaras:v4 speech to text","bulbul:v3 text to speech"]],
- llm:[665,370,"Sarvam chat","sarvam-105b",["The default provider","gemma4 reads screenshots","Daily limits apply"]],
+ llm:[665,370,"Sarvam chat","sarvam-105b-conversations",["The default provider","gemma4 reads screenshots","Daily limits apply"]],
  own:[665,480,"Your agent","OpenAI-compatible",["Local (Ollama, LM Studio) or hosted","https required unless localhost"]]};
 for(const [id,[x,y,t,s]] of Object.entries(N))map.insertAdjacentHTML("beforeend",`<button class="node" id="n-${id}" style="left:${x}px;top:${y}px">${t}<small>${s}</small></button>`);
 /* each wire is routed so it never crosses a block */

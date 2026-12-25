@@ -13,6 +13,10 @@ BROWSER_TITLE = re.compile(r"edge|chrome|firefox|brave|opera|safari|vivaldi", re
 ADDRESS_BAR = re.compile(r"address and search|address bar|enter address|location bar|^address$", re.I)
 ADDRESS_KEYS = ("ctrl+l", "cmd+l", "alt+d", "ctrl+k", "ctrl+e", "f6")
 
+RUNNABLE = re.compile(r"\.(exe|msi|msix|appx|bat|cmd|com|ps1|vbs|vbe|js|jse|wsf|hta|scr|pif|cpl|jar|reg|lnk|url|sh|command|app|pkg|dmg)$", re.I)
+CELL_ADDRESS = re.compile(r"^\$?[A-Z]{1,3}\$?\d{1,7}$")
+ITEMS = ("listitem", "treeitem", "row")
+
 ALLOW, ASK, REFUSE = "allow", "ask", "refuse"
 
 def keys_name(keys: str) -> str:
@@ -39,6 +43,24 @@ def check(tool: str, args: dict, element=None, window: str = "", ask_moves: bool
             return REFUSE, "Kris does not type or click inside a command shell."
         if BANK_TITLE.search(window or ""):
             return REFUSE, "Kris does not act on banking or payment pages."
+    files = (window or "").endswith("[files]")
+    role = getattr(element, "role", "")
+    if tool == "click":
+        how = args.get("how")
+        if how == "double" or (files and role == "menuitem" and re.match(r"(?i)\s*(open|run)", label)):
+            if RUNNABLE.search(label.strip()) or "run as" in label.lower():
+                return REFUSE, "Kris does not run programs or scripts by opening them."
+            if files:                       # extensions can be hidden, so every opening is your call
+                return ASK, f"Open “{label}”? Opening a file can run it."
+        if files and "run as" in label.lower():
+            return REFUSE, "Kris does not run programs as administrator."
+    if tool == "press_keys" and files and keys_name(str(args.get("keys", ""))) in ("enter", "space", "ctrl+enter", "shift+enter"):
+        return ASK, "Open the selected item? Opening a file can run it."
+    if tool == "type_text" and role == "row":
+        # in some sheets the cell's content is its name; only an address like B7 means it is empty
+        held = str(getattr(element, "value", "") or "").strip() or ("" if CELL_ADDRESS.match(label) else label.strip())
+        if held and not str(args.get("text", "")).strip().startswith(held):
+            return ASK, f"Replace “{held[:60]}” in this cell?"
     if tool == "type_text":
         if getattr(element, "password", False) or SECRET_LABEL.search(label):
             return REFUSE, "Kris never types passwords, OTPs or card details. Please type that yourself."

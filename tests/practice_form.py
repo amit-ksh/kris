@@ -4,7 +4,8 @@ import pathlib
 import sys
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication, QFormLayout, QLabel, QLineEdit, QListWidget, QPlainTextEdit, QPushButton, QWidget
+from PySide6.QtWidgets import (QApplication, QFormLayout, QLabel, QLineEdit, QListWidget, QMenu, QPlainTextEdit, QPushButton,
+                               QTableWidget, QTableWidgetItem, QWidget)
 
 app = QApplication(sys.argv)
 out = pathlib.Path(sys.argv[1])
@@ -59,6 +60,32 @@ if "select" in sys.argv[2:]:
         out.write_text(json.dumps(log))
 
     notes.textChanged.connect(on_edit)
+
+if "grid" in sys.argv[2:]:                  # a small sheet, a list to double-click and a right-click menu
+    def note(key, value):
+        log[key] = value
+        out.write_text(json.dumps(log))
+
+    sheet = QTableWidget(2, 2)
+    sheet.setAccessibleName("Sheet")
+    sheet.setItem(0, 0, QTableWidgetItem("Rent 5000"))
+    sheet.setItem(0, 1, QTableWidgetItem(""))
+    sheet.cellChanged.connect(lambda r, c: note("cell", f"{r},{c}={sheet.item(r, c).text()}"))
+    layout.addRow(sheet)
+    files = QListWidget()
+    files.setAccessibleName("Files")
+    files.addItems(["Invoice", "Report"])
+    files.itemDoubleClicked.connect(lambda item: note("opened", item.text()))
+    files.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+
+    def menu(point):
+        box = QMenu(window)
+        box.addAction("Archive it", lambda: note("menu", "Archive it"))
+        box.popup(files.mapToGlobal(point))
+
+    files.customContextMenuRequested.connect(menu)
+    layout.addRow(files)
+    window.resize(460, 620)
 
 out.write_text(json.dumps(log))
 if "quiet" in sys.argv:                  # appear without taking the keyboard from whoever is working

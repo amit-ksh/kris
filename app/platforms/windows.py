@@ -114,6 +114,7 @@ class Windows(Platform):
     def __init__(self):
         self.target = 0
         self.box = (0, None)        # (window, text box) last used, focused only if keys follow
+        self.return_to = 0          # your window, to go back to once a right-click menu is dealt with
         self._mine = 0              # tick of the last input Kris itself sent
 
     def user_active(self, quiet: float = QUIET) -> bool:
@@ -136,7 +137,7 @@ class Windows(Platform):
             self.keep_yours(yours)
 
     @contextlib.contextmanager
-    def borrowed(self):
+    def borrowed(self, keep: bool = False):
         """Take the keyboard and mouse only once you have paused, then hand your window back."""
         started, told = time.time(), False
         while self.user_active():
@@ -156,7 +157,10 @@ class Windows(Platform):
             self._mine = now_tick()
             if yours and pid_of(yours) != pid_of(self.target):
                 time.sleep(0.12)            # let the app take the keys first
-                give_back(yours)
+                if keep:
+                    self.return_to = yours  # an open menu would close if the window lost focus
+                else:
+                    give_back(yours)
 
     def thread(self):
         return auto.UIAutomationInitializerInThread()
@@ -176,14 +180,20 @@ class Windows(Platform):
         if not self.target:
             return ""
         terminal = self._class() in ("ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS", "mintty", "PuTTY")
-        return self._title(self.target) + (" [terminal]" if terminal else "")
+        files = self._class() in ("CabinetWClass", "Progman", "WorkerW")     # opening something here can run it
+        return self._title(self.target) + (" [terminal]" if terminal else " [files]" if files else "")
+
+    def _ours(self, hwnd) -> bool:
+        """The target itself or something it opened. Sharing a process is not enough: every Explorer
+        window and the taskbar are one process."""
+        return bool(hwnd) and (hwnd == self.target or hwnd in self._popups() or user32.GetWindow(hwnd, 4) == self.target)
 
     def _focus(self):
         if not self.target or not user32.IsWindow(self.target):
             raise PlatformError("No window to work with. Open the app first.")
         if user32.IsIconic(self.target):
             user32.ShowWindow(self.target, 9)
-        if pid_of(user32.GetForegroundWindow()) != pid_of(self.target):
+        if not self._ours(user32.GetForegroundWindow()):
             user32.keybd_event(0x12, 0, 0, 0)       # an Alt tap lets us take the foreground
             user32.keybd_event(0x12, 0, 2, 0)
             user32.SetForegroundWindow(self.target)
@@ -210,10 +220,27 @@ class Windows(Platform):
         user32.GetClassNameW(self.target, kind, 256)
         return kind.value
 
+    def _popups(self) -> list:
+        """Menus, drop-downs and dialogs the target has opened: separate windows that are part of it."""
+        found = []
+
+        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        def each(hwnd, _):
+            if hwnd != self.target and user32.IsWindowVisible(hwnd) and pid_of(hwnd) == pid_of(self.target):
+                kind = ctypes.create_unicode_buffer(256)
+                user32.GetClassNameW(hwnd, kind, 256)
+                if kind.value == "#32768" or "popup" in kind.value.lower() or user32.GetWindow(hwnd, 4) == self.target:
+                    found.append(hwnd)
+            return True
+
+        user32.EnumWindows(each, 0)
+        return found
+
     def _walk(self) -> list:
-        root = auto.ControlFromHandle(self.target)
         found, texts, started = [], 0, time.time()
-        stack = [(root, 0)]
+        stack = [(auto.ControlFromHandle(self.target), 0)]
+        for hwnd in self._popups():                 # on top of the stack, so an open menu is read first
+            stack.append((auto.ControlFromHandle(hwnd), 0))
         while stack and len(found) < LIMIT and time.time() - started < BUDGET:
             control, depth = stack.pop()
             try:
@@ -225,12 +252,12 @@ class Windows(Platform):
                         name = (control.Name or "").strip()
                         password = bool(control.GetPropertyValue(auto.PropertyId.IsPasswordProperty))
                         value = ""
-                        if role in ("textbox", "combobox", "document") and not password:
+                        if role in ("textbox", "combobox", "document", "row") and not password:
                             pattern = control.GetPattern(auto.PatternId.ValuePattern)
                             value = (pattern.Value or "") if pattern else ""
                         if role == "text":
                             texts += 1
-                        if (role != "text" or (name and texts <= 40)) and (name or value or role in ("textbox", "document", "combobox")):
+                        if (role != "text" or (name and texts <= 40)) and (name or value or role in ("textbox", "document", "combobox", "row")):
                             found.append(Element(len(found) + 1, role, name, value, password, (box.left, box.top, width, height), control))
                 if depth < 40:
                     stack.extend((child, depth + 1) for child in reversed(control.GetChildren()))
@@ -243,7 +270,7 @@ class Windows(Platform):
         box = element.ref.BoundingRectangle
         x, y = (box.left + box.right) // 2, (box.top + box.bottom) // 2
         under = user32.GetAncestor(user32.WindowFromPoint(wintypes.POINT(x, y)), 2)     # GA_ROOT
-        if under != self.target and pid_of(under) != pid_of(self.target):
+        if not self._ours(under):
             raise PlatformError("That element is covered by another window.")
         return x, y
 
@@ -269,13 +296,13 @@ class Windows(Platform):
         """Is the target really what you see at this spot, or is it behind your own window?"""
         x, y, w, h = (int(v) for v in rect)
         under = user32.GetAncestor(user32.WindowFromPoint(wintypes.POINT(x + w // 2, y + h // 2)), 2)
-        return bool(under) and (under == self.target or pid_of(under) == pid_of(self.target))
+        return self._ours(under)
 
     def user_did(self, tool, args, element) -> bool:
         """In guide mode: has the person done what was pointed at?"""
         try:
             if tool == "click" and element is not None:
-                if not user32.GetAsyncKeyState(0x01) & 0x8000:
+                if not user32.GetAsyncKeyState(0x02 if args.get("how") == "right" else 0x01) & 0x8000:
                     return False
                 at = wintypes.POINT()
                 user32.GetCursorPos(ctypes.byref(at))
@@ -312,30 +339,49 @@ class Windows(Platform):
         user32.GetWindowRect(self.target, ctypes.byref(box))
         return (box.left, box.top, box.right - box.left, box.bottom - box.top)
 
-    def click(self, element: Element):
-        """Press it through accessibility, so your mouse and keyboard stay yours."""
+    def click(self, element: Element, how: str = "single"):
+        """Press it through accessibility where possible, so your mouse and keyboard stay yours."""
         if not user32.IsWindow(self.target):
             raise PlatformError("That window has closed.")
-        for pattern_id, action in ((auto.PatternId.InvokePattern, "Invoke"), (auto.PatternId.TogglePattern, "Toggle"),
-                                   (auto.PatternId.SelectionItemPattern, "Select"), (auto.PatternId.ExpandCollapsePattern, "Expand")):
+        if how in ("double", "right"):                      # only a real mouse can do these
+            return self._mouse(element, how)
+        # on a list, tree or grid item "press" means open it, so a single click only selects
+        item = element.role in ("listitem", "treeitem", "row")
+        wanted = ((auto.PatternId.SelectionItemPattern, "Select"), (auto.PatternId.InvokePattern, "Invoke"),
+                  (auto.PatternId.TogglePattern, "Toggle"), (auto.PatternId.ExpandCollapsePattern, "Expand"))
+        if not item:
+            wanted = (wanted[1], wanted[2], wanted[0], wanted[3])
+        for pattern_id, action in wanted:
             pattern = element.ref.GetPattern(pattern_id)
             if pattern:
                 with self.undisturbed():
                     getattr(pattern, action)(waitTime=0)
                     time.sleep(0.12)
-                self.box = (0, None)
+                self.box = (0, None) if not item else (self.target, element)   # Enter or typing follows the selection
+                if self.return_to:                          # the menu has been used: back to your window
+                    self.keep_yours(self.return_to)
+                    self.return_to = 0
                 return
         if element.role in ("textbox", "document"):
-            self.box = (self.target, element)   # typing sets it directly; keys will focus it then
+            self.box = (self.target, element)               # typing sets it directly; keys will focus it then
             return
-        with self.borrowed():               # no other way: the mouse, for a moment, put back after
+        self._mouse(element, "single")
+
+    def _mouse(self, element: Element, how: str):
+        with self.borrowed(keep=how == "right"):
             x, y = self._point(element)
             mine = wintypes.POINT()
             user32.GetCursorPos(ctypes.byref(mine))
             try:
-                auto.Click(x, y, waitTime=0.15)
+                if how == "right":
+                    auto.RightClick(x, y, waitTime=0.3)
+                else:
+                    auto.Click(x, y, waitTime=0.05)
+                    if how == "double":
+                        auto.Click(x, y, waitTime=0.3)
             finally:
                 user32.SetCursorPos(mine.x, mine.y)
+        self.box = (0, None)
 
     def type_text(self, element: Element, text: str):
         """Set the value directly where possible, so your own typing cannot mix in, then read it back."""
@@ -343,6 +389,8 @@ class Windows(Platform):
             raise PlatformError("That window has closed.")
         self.box = (self.target, element)           # an Enter that follows belongs here
         pattern = element.ref.GetPattern(auto.PatternId.ValuePattern)
+        if element.role == "row":
+            return self._type_cell(element, pattern, text)
         if pattern and not pattern.IsReadOnly:
             before = pattern.Value
             yours = user32.GetForegroundWindow()
@@ -377,6 +425,29 @@ class Windows(Platform):
                 if self.on_type:
                     self.on_type(text[:start + step])
                 time.sleep(0.01)
+
+    def _type_cell(self, element: Element, pattern, text: str):
+        """Spreadsheet cells: set the value if the app honours it, otherwise select the cell and type."""
+        def holds():
+            value = (pattern.Value or "") if pattern else ""
+            return same_text(value, text) or same_text(element.ref.Name or "", text)
+
+        if pattern and not pattern.IsReadOnly:
+            with self.undisturbed():
+                pattern.SetValue(text, waitTime=0)
+                time.sleep(0.1)
+            if holds():
+                return
+        with self.borrowed():
+            select = element.ref.GetPattern(auto.PatternId.SelectionItemPattern)
+            if select:
+                select.Select(waitTime=0)
+            element.ref.SetFocus()
+            keys.type_text(text)
+            keys.press("enter")
+            time.sleep(0.2)
+        if not holds():
+            raise PlatformError("The cell did not keep the text I typed. Please check it.")
 
     def press_keys(self, combo: str):
         with self.borrowed():

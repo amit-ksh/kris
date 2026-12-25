@@ -30,7 +30,7 @@ class Mac(Platform):
             self.pid, self.name = app.processIdentifier(), str(app.localizedName())
 
     def window_title(self) -> str:
-        return self.name
+        return self.name + (" [files]" if self.name == "Finder" else "")     # opening there can run things
 
     def _focus(self):
         for app in NSWorkspace.sharedWorkspace().runningApplications():
@@ -85,8 +85,14 @@ class Mac(Platform):
         _, extent = AXValueGetValue(size, kAXValueCGSizeType, None)
         return (point.x, point.y, extent.width, extent.height)
 
-    def click(self, element):
+    def click(self, element, how="single"):
         self._focus()
+        if how != "single":
+            from pynput.mouse import Button, Controller
+            mouse = Controller()
+            x, y, w, h = element.rect
+            mouse.position = (x + w / 2, y + h / 2)
+            return mouse.click(Button.right) if how == "right" else mouse.click(Button.left, 2)
         if AXUIElementPerformAction(element.ref, "AXPress"):
             from pynput.mouse import Button, Controller
             mouse = Controller()

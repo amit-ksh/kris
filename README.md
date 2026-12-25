@@ -32,6 +32,8 @@ Try: “Downloads folder ki files ko type ke hisaab se folders mein rakho”.
 - Reads the window you are in, then clicks, types and presses keys.
 - **Show me** mode points at what to click while you do it; **Preview** shows the plan before anything happens.
 - Simple commands such as "open calculator" or "calculator kholo" run at once, without using the model.
+- Double-clicks and right-clicks, and asks before opening a file or replacing a filled spreadsheet cell.
+- Remembers your last task, so "now do the same for this one" works.
 - Works while you do: it presses and fills without your mouse or keyboard, with Auto, Watch and Background modes.
 - Shows itself as a peacock-feather pointer that moves differently when it reads, types, clicks, waits or needs you.
 - Answers in the language you use (English, Hindi, Hinglish and more); the app itself is in English.

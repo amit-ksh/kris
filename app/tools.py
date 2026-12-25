@@ -8,11 +8,23 @@ def _tool(name, description, /, **props):
 STR = {"type": "string"}
 ID = {"type": "integer", "description": "Element number from the latest screen"}
 
+def _noted(tool):
+    """Action tools carry a note. It is how the model remembers why it did the last thing: without it,
+    it looks at a half-finished result, takes it for a mistake and undoes it."""
+    parameters = tool["function"]["parameters"]
+    if tool["function"]["name"] in ("open_app", "click", "type_text", "press_keys", "scroll"):
+        parameters["properties"] = {"progress": {"type": "string", "description": "A few words: what is done so far and what "
+                                    "this action adds, e.g. 'entered 1 of 12, now 2'"}, **parameters["properties"]}
+        parameters["required"] = ["progress", *parameters["required"]]
+    return tool
+
 TOOLS = [
     _tool("get_screen", "Read the elements of the window you are working in."),
     _tool("look_at_screen", "Ask a question about a screenshot, only when get_screen is not enough.", question=STR),
     _tool("open_app", "Open or switch to an installed application.", name=STR),
-    _tool("click", "Click an element.", element_id=ID),
+    _tool("click", "Click an element.", element_id=ID,
+          how={"type": "string", "enum": ["double", "right"], "description": "Only to open an item (double) or show its menu (right). Leave out for a normal click."},
+          _optional=("how",)),
     _tool("type_text", "Replace the text of a textbox.", element_id=ID, text=STR),
     _tool("press_keys", "Press a key or shortcut such as enter or ctrl+s.", keys=STR),
     _tool("scroll", "Scroll the window.", direction={"type": "string", "enum": ["up", "down"]}),
@@ -24,3 +36,4 @@ TOOLS = [
     _tool("ask_user", "Ask the user one short question when the task is unclear.", question=STR),
     _tool("finish", "End the task with a short summary for the user.", summary=STR),
 ]
+TOOLS = [_noted(tool) for tool in TOOLS]
