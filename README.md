@@ -80,7 +80,7 @@ To do a task, Kris sends the text of the window you are working with, file names
 | `android/` | The Android app |
 | `tools/package.py` | Checks the built app and zips it for a release |
 | `tests/` | Offline tests and the live end-to-end test |
-| `design/` | Vrindavan design system and landing page |
+| `design/` | Vrindavan design system; `design/index.html` is the landing page |
 | `docs/` | Architecture (text and visual) |
 
 See `docs/ARCHITECTURE.md` for safety rules and known limits.
