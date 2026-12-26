@@ -200,19 +200,24 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self._send(404, {"error": "not found"})
 
     def do_POST(self):
+        # read what was sent before answering: replying with it unread resets the connection, losing the reply
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            body = self.rfile.read(length) if 0 <= length <= 65536 else None
+        except (ValueError, OSError):
+            body = None
         if self.headers.get("Host") != self.server.host:
             return self._send(421, {"error": "wrong address"})
         # a form on another site cannot set this header, so it cannot act for a paired phone
         if self.headers.get("X-Kris") != "1" or self.headers.get("Content-Type", "").split(";")[0] != "application/json":
             return self._send(400, {"error": "bad request"})
         try:
-            length = int(self.headers.get("Content-Length", "0"))
-            if not 0 <= length <= 8192:
+            if body is None or len(body) > 8192:
                 raise ValueError
-            data = json.loads(self.rfile.read(length) or b"{}")
+            data = json.loads(body or b"{}")
             if not isinstance(data, dict):
                 raise ValueError
-        except (ValueError, OSError):
+        except ValueError:
             return self._send(400, {"error": "bad request"})
         if self.path == "/pair":
             agent = self.headers.get("User-Agent", "")
