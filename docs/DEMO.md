@@ -14,10 +14,12 @@ Track: Stop Procrastinating. Rehearse once: record only what worked in your rehe
 | 0:40 | The approval card, then Approve | "It asks before it moves anything." |
 | 0:55 | The folders, then Undo | "And I can take it back." |
 | 1:10 | Calculator task | "Calculator kholo aur 12 times 7 karo" |
-| 1:20 | Select an English line, tap Ctrl+Alt+K, Translate, Replace | "Any text, in my language, right where I am." |
+| 1:20 | Tap Ctrl+Alt+T and say "what is this error?" at a dummy error box | "I can just talk to it, and it answers." |
 | 1:35 | A practice page with a Send button; decline it | "Sending is always my decision." |
-| 1:45 | Settings: provider and limits | "Sarvam by default, or your own agent." |
+| 1:45 | Add a second task while one runs: the board and two feathers | "Or give it two jobs at once." |
 
-**Sarvam products used:** `sarvam-105b-conversations` (tool calling), Saaras v4 (speech to text), Bulbul v3 (text to speech), Mayura v1 (translation), `gemma4` on Sarvam (screenshots).
+**Sarvam products used:** `sarvam-105b-conversations` (tool calling), Saaras v4 (speech to text), Bulbul v3 (text to speech), Mayura v1 (translation), Document AI (documents), `gemma4` on Sarvam (screenshots).
+
+**Other things to show if there is time:** dictate into Notepad (hold Ctrl+Alt+D), fill a practice form from a dummy document, approve from your phone.
 
 **State honestly:** tested on Windows. The macOS version has not been run on a Mac.

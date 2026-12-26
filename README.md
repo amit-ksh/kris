@@ -4,7 +4,12 @@ A desktop assistant for Windows and macOS. Say a task in Hindi, English or both,
 
 Built with Sarvam AI for the Sarvam Year-End Hackathon, track: Stop Procrastinating.
 
-## Start (Windows)
+## Download (Windows)
+
+Get `Kris-windows.zip` from the [Releases page](https://github.com/amit-ksh/kris/releases), unzip it and run `Kris\Kris.exe`. No Python needed.
+**The program is not code-signed**, so Windows may show a "Windows protected your PC" warning: choose More info, then Run anyway, only if you got it from that page.
+
+## Start from source (Windows)
 
 1. Install Python 3.11 or newer.
 2. Run `setup.bat` once, then `run.bat`.
@@ -20,7 +25,9 @@ On macOS use `./setup.sh` and `./run.sh` (`./build.sh` makes `dist/Kris.app`), t
 |---|---|
 | Tap Ctrl+Alt+K | Show or hide Kris. The window you were in is the one it works with |
 | Hold Ctrl+Alt+K | Speak, then release to run it. While a task runs, this speaks a correction |
-| Ctrl+Alt+. | Stop the running task |
+| Hold Ctrl+Alt+D | Dictate into the box you are in |
+| Tap Ctrl+Alt+T | Start or end a spoken conversation |
+| Ctrl+Alt+. | Stop every running task |
 | Tap Ctrl+Alt+K while working | Hold the task and type a correction |
 | Ctrl+Enter | Approve. Esc declines |
 | Ctrl+H, Ctrl+, | History, Settings |
@@ -38,7 +45,14 @@ Try: “Downloads folder ki files ko type ke hisaab se folders mein rakho”.
 - Shows itself as a peacock-feather pointer that moves differently when it reads, types, clicks, waits or needs you.
 - Answers in the language you use (English, Hindi, Hinglish and more); the app itself is in English.
 - Lists, moves and deletes files inside your everyday folders. Deletes go to the Recycle Bin; moves can be undone.
-- Voice in and spoken replies through Sarvam.
+- Talk with it: a spoken conversation through Sarvam, with questions asked and answered aloud. Risky steps still need a click.
+- Dictate into any text box, but never into password, OTP or card boxes or a terminal.
+- **Ask** about the window in front ("what is this error?") without anything being touched.
+- Read a PDF, photo or Word file with Sarvam Document AI; summarise it, question it, or fill a form from it after checking each value.
+- Save routines, set reminders and schedule tasks ("every Friday at 6pm ...").
+- Run up to three tasks at once with clones, each with its own feather; more wait in a queue.
+- Control it from your phone over your own network, if you switch that on.
+- An [Android app](android/README.md) with Show me mode (not yet tried on a phone).
 - Select text in any app and tap the shortcut: translate (11 languages), explain or summarise it, then copy, hear or replace it.
 - Takes corrections while it works, keeps a history of what it did, and notifies you if you hid it.
 - Asks before anything risky; refuses passwords, banking and command shells.
@@ -46,7 +60,7 @@ Try: “Downloads folder ki files ko type ke hisaab se folders mein rakho”.
 
 ## Privacy
 
-To do a task, Kris sends the text of the window you are working with, file names it lists, and sometimes a screenshot of that window to your AI provider. Voice goes to Sarvam. Selected text is read on your computer when you use the shortcut, and sent only when you pick an action or a task refers to it. Do not use it on a window holding something you would not send to them.
+To do a task, Kris sends the text of the window you are working with, file names it lists, and sometimes a screenshot of that window to your AI provider. Voice goes to Sarvam, as does any document you ask it to read. Selected text is read on your computer when you use the shortcut, and sent only when you pick an action or a task refers to it. Do not use it on a window holding something you would not send to them.
 
 ## Develop
 
@@ -55,6 +69,7 @@ To do a task, Kris sends the text of the window you are working with, file names
 .venv\Scripts\python -m tests.live_e2e     # real API, practice window and folder; uses credit
 .venv\Scripts\python -m tests.live_apps    # Calculator, Edge, voice, sign-in, own agent; uses credit
 .venv\Scripts\python -m tests.live_ui      # remaining app features; scripted model, no credit
+.venv\Scripts\python -m tests.live_features  # dictation and two tasks at once, on practice windows; uses credit
 .venv\Scripts\python -m tests.offscreen_ui  # interface with no windows shown
 .venv\Scripts\python -m tests.live_packaged  # clicks through the demo in dist\Kris\Kris.exe
 ```
@@ -62,6 +77,8 @@ To do a task, Kris sends the text of the window you are working with, file names
 | Path | What it is |
 |---|---|
 | `app/` | The application |
+| `android/` | The Android app |
+| `tools/package.py` | Checks the built app and zips it for a release |
 | `tests/` | Offline tests and the live end-to-end test |
 | `design/` | Vrindavan design system and landing page |
 | `docs/` | Architecture (text and visual) |

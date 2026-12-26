@@ -13,13 +13,19 @@ flowchart LR
     AGENT --> SAFE["safety.py"] --> TOOLS["tools: screen + files"]
     TOOLS --> PLAT["platforms/: Windows, macOS"]
     TOOLS --> FILES["platforms/files.py"]
-    SHELL --> VOICE["voice.py"]
+    SHELL --> VOICE["voice.py, talk.py, dictate.py"]
+    SHELL --> CREW["crew.py: clones and queue"] --> AGENT
+    SHELL --> DOCS["documents.py"]
+    SHELL --> LATER["routines.py: routines and schedules"]
+    SHELL <--> REMOTE["remote.py: HTTPS on your network"]
     SHELL --> STORE["settings, keychain, usage, history"]
   end
   AGENT <--> PROV["providers.py"]
   PROV <--> SARVAM["Sarvam: sarvam-105b-conversations, gemma4"]
   PROV <--> OWN["Your own OpenAI-compatible agent"]
   VOICE <--> SV["Sarvam: saaras:v4, bulbul:v3"]
+  DOCS <--> SD["Sarvam Document AI"]
+  PHONE([Your phone]) <--> REMOTE
   PLAT <--> APPS[(Apps)]
   FILES <--> DISK[(User folders)]
 ```
@@ -39,7 +45,13 @@ flowchart LR
 | `app/platforms/macos.py` | Accessibility API version. **Not tested** |
 | `app/platforms/files.py` | List, move, delete (Recycle Bin), undo, inside user folders only |
 | `app/providers.py` | Sarvam and custom endpoints |
-| `app/voice.py` | Push-to-talk and spoken replies |
+| `app/voice.py` | Recording, speech to text, speech, and knowing when you have stopped talking |
+| `app/talk.py`, `app/dictate.py` | Spoken conversation; dictation into the box you are in |
+| `app/documents.py` | Reading a document, questions about it, form filling |
+| `app/routines.py` | Saved routines, reminders and scheduled tasks |
+| `app/crew.py` | Clones, the queue and the task board |
+| `app/remote.py`, `app/ui/phone/` | The phone remote |
+| `android/` | Show me mode as an Android app |
 | `app/demo.py` | Scripted model over a throwaway folder |
 | `app/secrets.py`, `config.py`, `usage.py`, `history.py` | Keys, settings, daily limits, history |
 
@@ -113,9 +125,81 @@ On a tap or hold, the selection in the window in front is read through accessibi
 
 **Replace** re-reads the selection, refuses if it changed or the window is a terminal or banking page, pastes, and puts your clipboard back. Selections and translations are not saved to history.
 
+## Voice
+
+| Way in | What happens |
+|---|---|
+| Hold Ctrl+Alt+K | One spoken task, or a correction while a task runs. "New task: ..." goes to a clone |
+| Tap Ctrl+Alt+T, or the wave button | A conversation: it listens, does or answers, says the result, listens again. "Stop", "bas" or silence ends it |
+| Hold Ctrl+Alt+D | Dictation: the words are typed into the box you are in, with no line breaks, leaving the clipboard alone |
+
+The microphone is open only while the pill says so, and closed while Kris speaks. The end of speech is found from
+loudness, with a threshold that follows the room. A task started by voice asks its questions aloud and listens for
+the answer. Approvals are spoken but never accepted by voice. Dictation is refused for password, OTP and card
+boxes, banking pages, terminals and anything that is not a text box. There is no wake word.
+
+## Ask about the screen
+
+**Ask** (or a question such as "what is this error?") sends the window's text to a call with no tools. A screenshot
+is used instead when the question is about a picture, chart or colour, or the window has almost no text.
+
+## Documents and forms
+
+PDF, PNG, JPG, TIFF and Word files go to Sarvam Document AI (up to 20 pages); text files are read locally. You are
+told before anything is sent. The text is only ever data between `<document>` tags.
+
+**Fill the form in front** lists each box and value first. A value not written that way in the document is left
+unticked, as is a box that already holds something. Passwords, OTPs, cards and checkboxes are left to you. Kris only
+types: it clicks nothing, so it cannot submit. When a task reads a document through `read_document`, that needs
+your approval, and so does each thing typed afterwards.
+
+## Routines and schedules
+
+A routine is a saved task run by name. "every Friday at 6pm ..." or "remind me in 20 minutes ..." is confirmed
+before it is saved. Schedules run only while Kris runs; a run more than five minutes late is reported, not run. A
+scheduled task starts with **no window selected**, so it cannot act on whatever you have open, and its approvals
+wait 30 minutes.
+
+## Clones
+
+The first task runs as before. Up to two more run beside it, each with its own window control, agent and coloured
+feather; the rest queue. They share the daily limits.
+
+- One keyboard and mouse: a lock makes those steps take turns, still waiting until you pause.
+- No two tasks in one window: a working task's window is refused to the others, and so are its menus and dialogs.
+- Approvals name the clone and are shown one at a time on the board; a waiting clone blocks nothing else.
+
+Two tasks in the same single-window app cannot both work: the second is told to wait.
+
+## Phone remote
+
+Off until switched on in Settings. An HTTPS server on the home-network address, answering private addresses only,
+with a certificate made on your computer (the phone warns once; compare the fingerprint).
+
+| Guard | How |
+|---|---|
+| Pairing | A six-digit code, valid 3 minutes, one use, gone after 5 wrong tries |
+| Sessions | Random token in a Secure, HttpOnly, SameSite=Strict cookie; only its hash is stored; removable |
+| Other web pages | The `Host` header must match, and changes need a custom header and JSON |
+| Reach | No settings, files or keys: only tasks, their status, approvals, notes and stop |
+
+A paired phone can approve risky steps, as you asked for it to. Remove it in Settings if it is lost. If Windows
+asks, allow Kris on private networks only.
+
+## Android
+
+`android/` is Show me mode only: it reads the screen, points and speaks; it has no code that taps or types. See
+[android/README.md](../android/README.md). It has not been run on a phone.
+
+## Release
+
+`build.bat`, then `python tools/package.py`: it drops Qt's developer tools, looks through every file and the code
+packed inside the program for your key, user folder, email and settings files, and only then zips it. The program
+is not code-signed.
+
 ## Tools
 
-`get_screen`, `look_at_screen`, `open_app`, `click`, `type_text`, `press_keys`, `scroll`, `list_files`, `move_files`, `delete_files`, `read_selection`, `ask_user`, `finish`. There is no shell or run-command tool.
+`get_screen`, `look_at_screen`, `open_app`, `click`, `type_text`, `press_keys`, `scroll`, `list_files`, `move_files`, `delete_files`, `read_selection`, `read_document`, `ask_user`, `finish`. There is no shell or run-command tool.
 
 ## Providers
 
@@ -125,7 +209,7 @@ On a tap or hold, the selection in the window in front is read through accessibi
 | Model | `sarvam-105b-conversations`, `gemma4` for screenshots | Yours; needs tool calling |
 | Key | Keychain or `SARVAM_API_KEY` | Keychain; optional for local servers |
 | Address rule | fixed | https, or http for localhost only |
-| Daily limits | 40 tasks, 400 requests, 400k tokens (editable) | none (step limit still applies) |
+| Daily limits | 40 tasks, 400 requests, 400k tokens, 60 document pages (editable) | none (step limit still applies) |
 
 The limits are counted on this computer to protect your own credits. They are not a server-side quota.
 
@@ -134,7 +218,7 @@ The limits are counted on this computer to protect your own credits. They are no
 | Verdict | When |
 |---|---|
 | Refuse | Password, OTP, card fields; banking pages; shells, terminals, REPLs (also never picked when opening an app); Win+R and similar; opening a program or script by double-click; "Run as administrator" |
-| Ask | Send, pay, delete, submit and similar labels (English and some Hindi); moving or deleting files; replacing text already in a field or spreadsheet cell; opening anything from File Explorer or the desktop (double-click, Enter, Open); Enter in chat or mail windows; typing in or jumping to a browser address bar |
+| Ask | Reading a document; typing anything after one was read; send, pay, delete, submit and similar labels (English and some Hindi); moving or deleting files; replacing text already in a field or spreadsheet cell; opening anything from File Explorer or the desktop (double-click, Enter, Open); Enter in chat or mail windows; typing in or jumping to a browser address bar |
 | Allow | Everything else |
 
 - A mouse click (used only when accessibility offers no way) lands only if the target app is what is under the pointer.
@@ -153,8 +237,10 @@ The limits are counted on this computer to protect your own credits. They are no
 | File names in folders Kris lists | File tasks | Chat provider |
 | Screenshot of the target window, password fields blacked out | Only if asked for and allowed | Vision model |
 | Selected text | Only when you pick an action, or a task refers to it | Translation or chat provider |
-| Recorded audio, 29s at most | Only between the two mic clicks. Dropped if you leave the screen, or if it is silent | Sarvam speech-to-text |
-| Result text | If spoken replies are on | Sarvam text-to-speech |
+| Recorded audio, 29s at most | Only while you hold a shortcut, between mic clicks, or while a conversation says it is listening | Sarvam speech-to-text |
+| Result text | If spoken replies are on, or in a conversation | Sarvam text-to-speech |
+| A document you pick | After you agree | Sarvam Document AI, then its text to the chat provider |
+| Board: tasks, steps, approvals | Only if the phone remote is on | Your paired phone, over your network |
 
 Settings, history and usage stay in `%APPDATA%\Kris` (macOS: `~/Library/Application Support/Kris`).
 

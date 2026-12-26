@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QApplication, QFormLayout, QLabel, QLineEdit, QLi
 app = QApplication(sys.argv)
 out = pathlib.Path(sys.argv[1])
 window = QWidget()
-window.setWindowTitle("Kris Practice Form")
+window.setWindowTitle(next((a[6:] for a in sys.argv[2:] if a.startswith("title:")), "Kris Practice Form"))
 window.resize(460, 280)
 layout = QFormLayout(window)
 name, email, password = QLineEdit(), QLineEdit(), QLineEdit()
