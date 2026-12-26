@@ -64,6 +64,8 @@ EXCALIDRAW = "https://excalidraw.com"
 def drawing(task: str):
     """(subject, "paint" or "excalidraw") for a plain request to draw something, else None."""
     text = re.sub(r"^(?:please|kripya|zara|can you|could you)\s+|\s+(?:please|na)$", "", task.strip().rstrip(".!?।").strip(), flags=re.I)
+    text = re.sub(r"(?:https://)?(?:www\.)?excalidraw\.com/?", "excalidraw", text, flags=re.I)
+    text = re.sub(r"\s+(?:there|on it|in it)$", "", text, flags=re.I)
     for pattern in ART:
         found = re.fullmatch(pattern, text, re.I)
         if not found:

@@ -119,7 +119,8 @@ class Art(unittest.TestCase):
                                ("open paint and draw the Mona Lisa", ("the Mona Lisa", "paint")),
                                ("draw a peacock on excalidraw", ("a peacock", "excalidraw")),
                                ("paint mein ek ghar banao", ("ek ghar", "paint")),
-                               ("Please draw a flower.", ("a flower", "paint"))):
+                               ("Please draw a flower.", ("a flower", "paint")),
+                               ("Open https://excalidraw.com and draw a peacock feather there", ("a peacock feather", "excalidraw"))):
             self.assertEqual(local.drawing(task), expected, task)
         for task in ("draw a conclusion from my notes", "open paint", "draw a cat and then email it to Asha", "make a folder"):
             self.assertIsNone(local.drawing(task), task)
@@ -166,6 +167,13 @@ class InTheLoop(unittest.TestCase):
         self.assertIn("excalidraw.com", asked[0])
         points = [p for stroke in platform.drawn for p in stroke]
         self.assertTrue(points and all(100 <= x <= 500 and 200 <= y <= 500 for x, y in points))
+
+    def test_one_action_repeated_over_and_over_ends_the_task(self):
+        model = Artist(*[call("press_keys", keys="tab", progress=str(i)) for i in range(20)])
+        platform = Canvas("Editor")
+        platform.press_keys = lambda keys: platform.drawn.append(keys)
+        run("press tab", model, platform)
+        self.assertEqual(len(platform.drawn), 5)
 
     def test_a_declined_website_is_not_opened(self):
         platform = Canvas()

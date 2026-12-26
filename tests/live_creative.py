@@ -134,7 +134,7 @@ if __name__ == "__main__":
         try:
             status, steps, asked = run("Open https://excalidraw.com and draw a peacock feather there", platform)
             with platform.thread():
-                check("excalidraw: asked before opening the address", any(t.startswith("Open https://excalidraw.com") for t, _ in asked), str(asked))
+                check("excalidraw: no second yes for the address Kris wrote itself", not asked, str(asked))
                 title = platform.window_title()
                 check("excalidraw: it is the window in use", "excalidraw" in title.lower(), title[:60])
                 check("excalidraw: the picture is on the board", status == "done" and ink(platform) > 0.002,

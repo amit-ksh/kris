@@ -326,6 +326,7 @@ class Agent:
         opening = f"<earlier>\n{plain(earlier)}\n</earlier>\n\n{task}" if earlier else task
         messages = [{"role": "system", "content": PROMPT + (GUIDE_NOTE if self.guide else "") + system_note() + reply_rule(task)}, {"role": "user", "content": opening}]
         steps, failures, status, summary = [], {}, "failed", ""
+        last_call, repeats = "", 0
         self.stopping.clear()
         self.running.set()
         self.notes = []
@@ -365,6 +366,11 @@ class Agent:
                     messages.append({"role": "assistant", "content": message.get("content") or "", "tool_calls": [call]})
                     if tool == "finish":
                         status, summary = "done", str(args.get("summary") or "Done.")
+                        break
+                    this_call = tool + json.dumps({k: v for k, v in args.items() if k != "progress"}, sort_keys=True)
+                    repeats, last_call = (repeats + 1 if this_call == last_call else 1), this_call
+                    if repeats >= 6:            # doing one thing over and over is not progress
+                        summary = "I kept repeating the same step without getting anywhere, so I stopped."
                         break
                     result, ok = self._step(tool, args, steps)
                     if not ok:
