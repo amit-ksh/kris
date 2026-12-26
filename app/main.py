@@ -34,7 +34,8 @@ UI = pathlib.Path(__file__).parent / "ui"
 KEYS_URL = "https://indus.sarvam.ai/key-management"
 FULL, PILL = (620, 560), (372, 68)
 MOODS = {"get_screen": "read", "look_at_screen": "read", "list_files": "read", "read_selection": "read", "open_app": "open",
-         "type_text": "type", "scroll": "scroll", "press_keys": "keys", "draw": "type", "open_website": "open", "run_command": "keys", "move_files": "files", "delete_files": "files", "ask_user": "ask"}
+         "type_text": "type", "scroll": "scroll", "press_keys": "keys", "draw": "type", "open_website": "open", "run_command": "keys",
+         "play_video": "open", "control": "keys", "open_file": "open", "move_files": "files", "delete_files": "files", "ask_user": "ask"}
 HOLD_MS = 350            # longer than this and the shortcut means "listen", not "show"
 
 class Page(QWebEnginePage):
@@ -1188,9 +1189,10 @@ class Kris(QObject):
                 self.agent = Agent(demo.DemoProvider(), demo.DemoPlatform(), demo.files(), self.settings, self.send)
             else:
                 provider, command = self.provider(), local.match(task)
-                artist = None if self.guiding else local.drawing_steps(task, self.platform.window_title(), provider)
-                if artist:                          # a fixed sequence: only the picture comes from a model
-                    provider = artist
+                fixed = None if self.guiding else (local.drawing_steps(task, self.platform.window_title(), provider)
+                                                   or local.everyday_steps(task, provider))
+                if fixed:                           # a known sequence: the model is not asked what to do
+                    provider = fixed
                 elif command:                       # no model needed for this one
                     provider = local.Local(command, provider)
                 self.agent = Agent(provider, self.platform, self.files, self.settings, self.send, self.usage, guide=self.guiding)

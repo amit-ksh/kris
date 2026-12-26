@@ -2,6 +2,7 @@
 import json
 import re
 
+from . import everyday
 from .voice import HINGLISH
 
 # anything that hints at more than "open this one app" goes to the model
@@ -139,6 +140,14 @@ def drawing_steps(task: str, window: str, fallback):
         steps.append(("open_app", {"name": "Paint"}))
     steps.append(("draw", {"what": subject}))
     return Sequence(steps, f"I drew {subject}.", fallback, address)
+
+def everyday_steps(task: str, fallback):
+    """One fixed step for playing, searching, opening a known site or pressing a media key, or None."""
+    wanted = everyday.request(task)
+    if not wanted:
+        return None
+    tool, args, address, reply = wanted
+    return Sequence([(tool, args)], reply, fallback, address)
 
 class Local:
     """Stands in for the model for one simple command, and steps aside the moment it does not go to plan."""

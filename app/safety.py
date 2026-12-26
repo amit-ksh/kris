@@ -117,6 +117,13 @@ def check(tool: str, args: dict, element=None, window: str = "", ask_moves: bool
     if tool == "read_document":
         name = str(args.get("path", "")).replace("\\", "/").rsplit("/", 1)[-1]
         return ASK, f"Send “{name}” to be read? It goes to Sarvam and your AI provider."
+    if tool == "play_video":
+        return ASK, f"Search YouTube for “{str(args.get('query', ''))[:90]}” and play it?"
+    if tool == "open_file":
+        name = str(args.get("path", "")).replace("\\", "/").rsplit("/", 1)[-1].strip().rstrip(". ")
+        if RUNNABLE.search(name):
+            return REFUSE, "Kris does not run programs or scripts by opening them."
+        return ASK, f"Open “{name[:80]}”?"
     if tool == "delete_files":
         return ASK, "Move these to the Recycle Bin?"
     if tool == "move_files" and ask_moves:

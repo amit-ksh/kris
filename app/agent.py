@@ -10,7 +10,8 @@ from . import draw, safety
 from .platforms.base import PlatformError, plain
 from .platforms.files import FileError
 from .providers import ProviderError
-from .tools import COMMAND, DRAWING, TOOLS, WEBSITE
+from .everyday import youtube
+from .tools import COMMAND, CONTROL, DRAWING, OPEN_FILE, PLAY, TOOLS, WEBSITE
 from .usage import LimitReached
 from .voice import reply_rule
 
@@ -28,7 +29,10 @@ Rules:
 GUIDE_NOTE = ("\nGuide mode: the user does every action themselves. Each action tool you call is shown to them as an "
               "instruction. Give one at a time and call finish when their goal is reached.")
 DOUBLE_CLICKABLE = ("listitem", "treeitem", "row", "text", "link")
-ACTS = ("open_app", "open_website", "draw", "click", "type_text", "press_keys", "scroll", "move_files", "delete_files")
+EXTRA = ((PLAY, re.compile(r"youtube|\bvideo|\bsong|\bmusic|gaana|bhajan|\bplay\b|chalao|गाना|वीडियो", re.I)),
+         (CONTROL, re.compile(r"volume|mute|pause|resume|next (song|video)|minimi[sz]e|maximi[sz]e|desktop|screen ?shot|awaaz|आवाज़?", re.I)),
+         (OPEN_FILE, re.compile(r"\.(pdf|docx?|xlsx?|pptx?|txt|png|jpe?g|mp[34]|mkv|wav)\b|\bopen\b.*\b(file|photo|picture|document|resume|bill)\b", re.I)))
+ACTS = ("open_app", "open_website", "draw", "play_video", "control", "open_file", "click", "type_text", "press_keys", "scroll", "move_files", "delete_files")
 WEB = re.compile(r"excalidraw|https?://|\b[\w-]+\.(com|in|org|net|io|ai|app|dev)\b|\bwebsite\b|\bbrowser\b", re.I)
 
 def clicking(args) -> str:
@@ -38,7 +42,8 @@ def instruction(tool, args, element) -> str:
     """What to tell the person to do, in guide mode."""
     label = f"“{element.name or element.role}”" if element else "it"
     return {"open_app": f"Open {args.get('name', 'the app')}", "open_website": f"Open {args.get('url', 'the page')}",
-            "draw": f"Draw {args.get('what', 'it')}", "click": f"{clicking(args)} {label}",
+            "draw": f"Draw {args.get('what', 'it')}", "play_video": f"Play {args.get('query', 'it')} on YouTube",
+            "control": f"Do: {str(args.get('action', '')).replace('_', ' ')}", "open_file": f"Open {args.get('path', 'the file')}", "click": f"{clicking(args)} {label}",
             "type_text": f"Type “{str(args.get('text', ''))[:80]}” in {label}", "press_keys": f"Press {args.get('keys', '')}",
             "scroll": f"Scroll {args.get('direction', 'down')}", "move_files": "Move these files",
             "delete_files": "Delete these files"}.get(tool, tool)
@@ -64,7 +69,7 @@ class Stopped(Exception):
 
 def system_note() -> str:
     mac = sys.platform == "darwin"
-    return (f"\nThe computer runs {'macOS' if mac else 'Windows'}. Today is {datetime.date.today():%A, %d %B %Y}. "
+    return (f"\nThe computer runs {'macOS' if mac else 'Windows'}. Today is {datetime.date.today():%A, %d %B %Y}. The time is {datetime.datetime.now():%H:%M}. "
             f"Keyboard shortcuts use {'cmd' if mac else 'ctrl'}.")
 
 def describe(tool, args, element):
@@ -76,6 +81,8 @@ def describe(tool, args, element):
         "scroll": f"Scrolling {args.get('direction', '')}", "list_files": f"Reading {args.get('folder', 'a folder')}",
         "move_files": f"Moving {len(args.get('moves') or [])} file(s)", "delete_files": f"Deleting {len(args.get('paths') or [])} file(s)",
         "draw": f"Drawing {str(args.get('what', ''))[:60]}", "open_website": f"Opening {str(args.get('url', ''))[:60]}",
+        "play_video": f"Playing {str(args.get('query', ''))[:60]}", "control": str(args.get("action", "")).replace("_", " ").capitalize(),
+        "open_file": f"Opening {str(args.get('path', '')).rsplit('/', 1)[-1][:60]}",
         "run_command": f"Running {str(args.get('command', ''))[:80]}",
         "read_document": f"Reading {str(args.get('path', 'a document')).rsplit('/', 1)[-1]}",
         "ask_user": "Asking you", "finish": "Wrapping up", "read_selection": "Reading your selected text",
@@ -272,6 +279,22 @@ class Agent:
         elif tool == "open_website":
             p.open_url(str(args["url"]).strip())
             self.emit({"type": "reading", "rect": p.window_rect()})
+        elif tool == "play_video":
+            title = p.play(youtube(str(args["query"])), stopped=self.stopping.is_set)
+            self._check_stop()
+            return f"Done: {'playing ' + plain(title) if title else 'the results are on screen; no video was picked'}. Call finish now."
+        elif tool == "control":
+            action = str(args["action"])
+            if action == "screenshot":
+                saved = p.save_screen(f.roots["pictures"] / "Kris")
+                self.emit({"type": "saved", "path": str(saved)})
+                return f"Done: screenshot saved as {saved}. Call finish now."
+            p.control(action)
+            return f"Done: {action.replace('_', ' ')}. Call finish now."
+        elif tool == "open_file":
+            path = f.resolve(args["path"])
+            p.open_file(path)
+            return f"Done: opened {path.name}. Call finish now."
         elif tool == "draw":
             drawn = self._abandonable(lambda: draw.design(self.provider, str(args["what"])))
             area = p.canvas()
@@ -334,6 +357,7 @@ class Agent:
         tools = TOOLS + ([COMMAND] if self.shell and self.shell.on() and not self.guide else [])
         tools += [DRAWING] if draw.wants_drawing(task) else []
         tools += [WEBSITE] if WEB.search(task) else []
+        tools += [tool for tool, words in EXTRA if words.search(task)]
         try:
             if self.usage and self.settings["provider"] == "sarvam" and not getattr(self.provider, "local", False):
                 self.usage.check("tasks", "requests", "tokens")
@@ -423,8 +447,10 @@ class Agent:
             else:
                 verdict, reason = safety.check(tool, args, element, self.platform.window_title(), self.settings["ask_moves"])
                 # an address Kris itself wrote, from your own words, needs no second yes
-                if tool == "open_website" and verdict == safety.ASK and getattr(self.provider, "fixed_address", None) == args.get("url"):
-                    verdict = safety.ALLOW
+                if tool in ("open_website", "play_video") and verdict == safety.ASK:
+                    address = args.get("url") if tool == "open_website" else youtube(str(args.get("query", "")))
+                    if getattr(self.provider, "fixed_address", None) == address:
+                        verdict = safety.ALLOW
                 if verdict == safety.ALLOW and tool == "type_text" and self.from_document:
                     verdict, reason = safety.ASK, f"Type this from the document into “{getattr(element, 'name', '') or 'this box'}”?"
                 if verdict == safety.REFUSE:

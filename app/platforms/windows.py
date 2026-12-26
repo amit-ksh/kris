@@ -4,6 +4,7 @@ import ctypes
 import io
 import os
 import pathlib
+import re
 import threading
 import time
 from ctypes import wintypes
@@ -72,6 +73,17 @@ class BITMAPINFOHEADER(ctypes.Structure):
     _fields_ = [("size", wintypes.DWORD), ("width", wintypes.LONG), ("height", wintypes.LONG), ("planes", wintypes.WORD),
                 ("bits", wintypes.WORD), ("compression", wintypes.DWORD), ("image", wintypes.DWORD), ("xppm", wintypes.LONG),
                 ("yppm", wintypes.LONG), ("used", wintypes.DWORD), ("important", wintypes.DWORD)]
+
+MEDIA = {"mute": 0xAD, "volume_down": 0xAE, "volume_up": 0xAF, "next": 0xB0, "previous": 0xB1, "play_pause": 0xB3}
+
+def first_video(links: list):
+    """Of the links on a YouTube results page, in order, the first real result. A result is followed by
+    "Go to channel ..."; advertisements are not. In other languages, fall back to a link that gives a length."""
+    for (name, control), (after, _) in zip(links, links[1:]):
+        if after.startswith("Go to channel") and not name.startswith("Go to channel"):
+            return name, control
+    length = re.compile(r"\d+ (seconds?|minutes?|hours?|सेकंड|मिनट|घंटे)", re.I)
+    return next(((name, control) for name, control in links if length.search(name)), None)
 
 def same_text(a, b) -> bool:
     return (a or "").replace("\r\n", "\n").replace("\r", "\n") == b.replace("\r\n", "\n")
@@ -650,6 +662,73 @@ class Windows(Platform):
                     time.sleep(2.0)             # the page needs a moment to draw itself
                     return
         raise PlatformError("The browser did not come forward with that page.")
+
+    def _links(self) -> list:
+        """Every named link in the window, in page order."""
+        found, stack, seen, started = [], [auto.ControlFromHandle(self.target)], 0, time.time()
+        while stack and seen < 3000 and time.time() - started < 8:
+            control = stack.pop()
+            seen += 1
+            try:
+                if control.ControlTypeName == "HyperlinkControl" and control.Name:
+                    found.append((control.Name.strip(), control))
+                stack.extend(reversed(control.GetChildren()))
+            except Exception:
+                continue
+        return found
+
+    def play(self, url: str, stopped=lambda: False) -> str:
+        """Open YouTube's results and start the first video. Returns its title, or "" if none could be picked."""
+        self.open_url(url)
+        for _ in range(8):                      # the results fill in over a few seconds
+            if stopped():
+                return ""
+            picked = first_video(self._links())
+            if picked:
+                name, control = picked
+                pattern = control.GetPattern(auto.PatternId.InvokePattern)
+                if pattern:
+                    with self.undisturbed():
+                        pattern.Invoke(waitTime=0)
+                    return name[:120]
+            time.sleep(1.0)
+        return ""
+
+    def control(self, action: str):
+        """Media keys go to Windows itself; they need no window and move no focus."""
+        if action in MEDIA:
+            for _ in range(5 if action.startswith("volume") else 1):        # five steps is ten percent
+                user32.keybd_event(MEDIA[action], 0, 1, 0)
+                user32.keybd_event(MEDIA[action], 0, 3, 0)
+                time.sleep(0.02)
+        elif action == "show_desktop":
+            with self.alone():
+                keys.press("win+d")
+        elif action in ("minimize", "maximize"):
+            hwnd = self.target
+            if not hwnd or not user32.IsWindow(hwnd):
+                raise PlatformError("There is no window to do that to.")
+            user32.ShowWindow(hwnd, 6 if action == "minimize" else 3)
+        else:
+            raise PlatformError(f"I do not know how to {action}.")
+
+    def save_screen(self, folder) -> pathlib.Path:
+        """A picture of the whole screen, kept on this computer and sent nowhere."""
+        from PIL import ImageGrab
+        folder = pathlib.Path(folder)
+        folder.mkdir(parents=True, exist_ok=True)
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        target, number = folder / f"screenshot-{stamp}.png", 1
+        while target.exists():
+            number += 1
+            target = folder / f"screenshot-{stamp}-{number}.png"
+        ImageGrab.grab(all_screens=True).save(target)
+        return target
+
+    def open_file(self, path):
+        if not pathlib.Path(path).is_file():
+            raise PlatformError("That file does not exist.")
+        os.startfile(str(path))
 
     def canvas(self) -> tuple:
         """Where a picture can go: (x, y, width, height) on screen."""

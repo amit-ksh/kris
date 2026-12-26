@@ -42,5 +42,10 @@ TOOLS = [_noted(tool) for tool in TOOLS]
 DRAWING = _tool("draw", "Draw a picture with the mouse on the canvas of the drawing app or whiteboard that is open, such as Paint or "
                 "Excalidraw. Open it first.", what={"type": "string", "description": "What to draw, described in a few words"})
 WEBSITE = _tool("open_website", "Open a web address in the browser. The user approves each one.", url=STR)
+PLAY = _tool("play_video", "Play a video or song on YouTube: searches and opens the first result.", query=STR)
+CONTROL = _tool("control", "Volume, playback, window and screenshot keys.",
+                action={"type": "string", "enum": ["volume_up", "volume_down", "mute", "play_pause", "next", "previous",
+                                                   "minimize", "maximize", "show_desktop", "screenshot"]})
+OPEN_FILE = _tool("open_file", "Open a document, photo, song or video from the user's folders with its usual app. The user approves it.", path=STR)
 COMMAND = _tool("run_command", "Run one developer command such as git, python, pip or npm in the user's command folder. There is no "
                 "shell: no pipes, redirects, chaining or built-in shell commands. For files, use the file tools.", command=STR)

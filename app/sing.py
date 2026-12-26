@@ -28,7 +28,7 @@ BRIEF = ("You write short songs to be sung aloud. Write an original song of 4 to
 
 
 def wants_song(task: str) -> bool:
-    return bool(ASKED.search(task))
+    return bool(ASKED.search(task)) and not re.search(r"youtube|यूट्यूब", task, re.I)
 
 
 def tidy_lines(text: str) -> list:
