@@ -227,6 +227,7 @@ if wanted("grid"):
             if hwnd:
                 break
         platform.target = hwnd
+        kris.window.hide()          # these clicks are made directly: during a task Kris is a pill kept clear of the target
         in_window = lambda role, name: next((e for e in platform.snapshot().elements if e.role == role and e.name == name), None)
         with platform.thread():
             filled = in_window("row", "Rent 5000")

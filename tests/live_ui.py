@@ -236,7 +236,7 @@ pump(0.5)
 check("window: close button, tray Open and Esc", closed and opened and not kris.window.isVisible())
 quit_called = []
 app.aboutToQuit.connect(lambda: quit_called.append(1))
-check("tray: menu offers Open, Stop and Quit", set(actions) == {"Open Kris", "Stop task", "Quit"})
+check("tray: menu offers Open, Talk, Stop and Quit", set(actions) == {"Open Kris", "Talk with Kris", "Stop task", "Quit"})
 
 # The mic button, with a stand-in recorder and transcription (nothing is recorded or sent)
 from app import voice

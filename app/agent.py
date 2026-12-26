@@ -41,6 +41,22 @@ def instruction(tool, args, element) -> str:
             "scroll": f"Scroll {args.get('direction', 'down')}", "move_files": "Move these files",
             "delete_files": "Delete these files"}.get(tool, tool)
 
+def changes(before, after) -> str:
+    """What an action did, said outright: a new figure buried in a long list is easily missed."""
+    def shown(screen):
+        if screen is None:
+            return []
+        return [e.name if e.role == "text" else f"{e.name}: {e.value}" for e in screen.elements
+                if not e.password and (e.role == "text" and e.name or e.role in ("textbox", "row") and e.value)]
+
+    old, new = shown(before), shown(after)
+    appeared = [plain(t[:80]) for t in new if t not in old][:3]
+    gone = [plain(t[:80]) for t in old if t not in new][:3]
+    if not (before and appeared):
+        return ""
+    was = f" (before: {', '.join(f'“{t}”' for t in gone)})" if gone else ""
+    return f" It now shows {', '.join(f'“{t}”' for t in appeared)}{was}."
+
 class Stopped(Exception):
     pass
 
@@ -209,6 +225,7 @@ class Agent:
     def _run_tool(self, tool, args, element):
         p, f = self.platform, self.files
         p.on_wait = self._waiting_for_user
+        before = self.screen
         if tool == "read_document":
             if self.reader is None:
                 return "Documents cannot be read right now."
@@ -268,7 +285,8 @@ class Agent:
             return f.delete(args["paths"])
         else:
             return f"Unknown tool {tool}."
-        return f"Done: {describe(tool, args, element)}. Screen now:\n" + self._screen_text()
+        screen = self._screen_text()
+        return f"Done: {describe(tool, args, element)}.{changes(before, self.screen)} Screen now:\n" + screen
 
     # ----- the loop -----
     def run(self, task: str, earlier: str = ""):

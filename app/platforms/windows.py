@@ -275,6 +275,12 @@ class Windows(Platform):
                     break
                 time.sleep(0.8)
                 found = self._walk()
+        elif self._class() == "ApplicationFrameWindow":
+            for _ in range(6):                      # Store apps show a bare title bar for a moment after opening
+                if len(found) > 4:
+                    break
+                time.sleep(0.5)
+                found = self._walk()
         return Snapshot(self._title(self.target), tidy(found))
 
     def _class(self) -> str:

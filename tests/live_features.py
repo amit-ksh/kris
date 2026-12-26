@@ -67,7 +67,7 @@ try:
 
     def box(title, name):
         platform.use_window(window(title))
-        return next(e for e in platform.snapshot().elements if e.name == name)
+        return next(e for e in platform.snapshot().elements if e.name == name and e.role == "textbox")   # not its label
 
     def put_focus(title, name):
         give = window(title)

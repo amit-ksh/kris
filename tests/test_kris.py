@@ -14,7 +14,7 @@ from pynput import keyboard
 from app import crew, demo, documents, feather, local, remote, routines, safety, talk, translate, voice
 from app.hotkeys import Chord
 from app import providers
-from app.agent import Agent
+from app.agent import Agent, changes
 from app.config import Settings
 from app.platforms.base import Element, Platform, PlatformError, Snapshot, tidy
 from app.platforms.files import FileError, Files
@@ -645,6 +645,16 @@ class PhoneRemote(unittest.TestCase):
             self.assertTrue(remote.local_address(address), address)
         for address in ("8.8.8.8", "1.1.1.1", "nonsense"):
             self.assertFalse(remote.local_address(address), address)
+
+class WhatChanged(unittest.TestCase):
+    def test_an_action_says_what_it_changed(self):
+        before = Snapshot("Calc", [Element(1, "text", "Display is 1"), Element(2, "button", "One"), Element(3, "textbox", "Note", "a")])
+        after = Snapshot("Calc", [Element(1, "text", "Display is 12"), Element(2, "button", "One"), Element(3, "textbox", "Note", "a")])
+        self.assertEqual(changes(before, after), " It now shows “Display is 12” (before: “Display is 1”).")
+        self.assertEqual(changes(before, before), "")
+        self.assertEqual(changes(None, after), "")
+        secret = Snapshot("x", [Element(1, "textbox", "Password", "hunter2", True)])
+        self.assertEqual(changes(Snapshot("x", []), secret), "")
 
 class FeatherMoods(unittest.TestCase):
     MOODS = ("think", "read", "move", "type", "click", "keys", "open", "scroll", "files", "ask", "wait", "listen", "done", "fail", "point")
