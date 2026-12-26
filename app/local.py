@@ -107,3 +107,6 @@ class Local:
 
     def see(self, picture, question):
         return self.fallback.see(picture, question)
+
+    def sketch(self, messages, tools):
+        return self.fallback.sketch(messages, tools)

@@ -38,5 +38,9 @@ TOOLS = [
     _tool("finish", "End the task with a short summary for the user.", summary=STR),
 ]
 TOOLS = [_noted(tool) for tool in TOOLS]
+# offered only when the task is about them, so ordinary tasks see the same short list as before
+DRAWING = _tool("draw", "Draw a picture with the mouse on the canvas of the drawing app or whiteboard that is open, such as Paint or "
+                "Excalidraw. Open it first.", what={"type": "string", "description": "What to draw, described in a few words"})
+WEBSITE = _tool("open_website", "Open a web address in the browser. The user approves each one.", url=STR)
 COMMAND = _tool("run_command", "Run one developer command such as git, python, pip or npm in the user's command folder. There is no "
                 "shell: no pipes, redirects, chaining or built-in shell commands. For files, use the file tools.", command=STR)

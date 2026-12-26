@@ -34,7 +34,7 @@ UI = pathlib.Path(__file__).parent / "ui"
 KEYS_URL = "https://indus.sarvam.ai/key-management"
 FULL, PILL = (620, 560), (372, 68)
 MOODS = {"get_screen": "read", "look_at_screen": "read", "list_files": "read", "read_selection": "read", "open_app": "open",
-         "type_text": "type", "scroll": "scroll", "press_keys": "keys", "move_files": "files", "delete_files": "files", "ask_user": "ask"}
+         "type_text": "type", "scroll": "scroll", "press_keys": "keys", "draw": "type", "open_website": "open", "run_command": "keys", "move_files": "files", "delete_files": "files", "ask_user": "ask"}
 HOLD_MS = 350            # longer than this and the shortcut means "listen", not "show"
 
 class Page(QWebEnginePage):

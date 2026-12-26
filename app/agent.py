@@ -6,11 +6,11 @@ import sys
 import threading
 import time
 
-from . import safety
+from . import draw, safety
 from .platforms.base import PlatformError, plain
 from .platforms.files import FileError
 from .providers import ProviderError
-from .tools import COMMAND, TOOLS
+from .tools import COMMAND, DRAWING, TOOLS, WEBSITE
 from .usage import LimitReached
 from .voice import reply_rule
 
@@ -28,7 +28,8 @@ Rules:
 GUIDE_NOTE = ("\nGuide mode: the user does every action themselves. Each action tool you call is shown to them as an "
               "instruction. Give one at a time and call finish when their goal is reached.")
 DOUBLE_CLICKABLE = ("listitem", "treeitem", "row", "text", "link")
-ACTS = ("open_app", "click", "type_text", "press_keys", "scroll", "move_files", "delete_files")
+ACTS = ("open_app", "open_website", "draw", "click", "type_text", "press_keys", "scroll", "move_files", "delete_files")
+WEB = re.compile(r"excalidraw|https?://|\b[\w-]+\.(com|in|org|net|io|ai|app|dev)\b|\bwebsite\b|\bbrowser\b", re.I)
 
 def clicking(args) -> str:
     return {"double": "Double-click", "right": "Right-click"}.get(args.get("how"), "Click")
@@ -36,7 +37,8 @@ def clicking(args) -> str:
 def instruction(tool, args, element) -> str:
     """What to tell the person to do, in guide mode."""
     label = f"“{element.name or element.role}”" if element else "it"
-    return {"open_app": f"Open {args.get('name', 'the app')}", "click": f"{clicking(args)} {label}",
+    return {"open_app": f"Open {args.get('name', 'the app')}", "open_website": f"Open {args.get('url', 'the page')}",
+            "draw": f"Draw {args.get('what', 'it')}", "click": f"{clicking(args)} {label}",
             "type_text": f"Type “{str(args.get('text', ''))[:80]}” in {label}", "press_keys": f"Press {args.get('keys', '')}",
             "scroll": f"Scroll {args.get('direction', 'down')}", "move_files": "Move these files",
             "delete_files": "Delete these files"}.get(tool, tool)
@@ -73,6 +75,7 @@ def describe(tool, args, element):
         "type_text": f"Typing into {label}", "press_keys": f"Pressing {args.get('keys', '')}",
         "scroll": f"Scrolling {args.get('direction', '')}", "list_files": f"Reading {args.get('folder', 'a folder')}",
         "move_files": f"Moving {len(args.get('moves') or [])} file(s)", "delete_files": f"Deleting {len(args.get('paths') or [])} file(s)",
+        "draw": f"Drawing {str(args.get('what', ''))[:60]}", "open_website": f"Opening {str(args.get('url', ''))[:60]}",
         "run_command": f"Running {str(args.get('command', ''))[:80]}",
         "read_document": f"Reading {str(args.get('path', 'a document')).rsplit('/', 1)[-1]}",
         "ask_user": "Asking you", "finish": "Wrapping up", "read_selection": "Reading your selected text",
@@ -259,6 +262,17 @@ class Agent:
         if tool == "open_app":
             p.open_app(str(args["name"]))
             self.emit({"type": "reading", "rect": p.window_rect()})
+        elif tool == "open_website":
+            p.open_url(str(args["url"]).strip())
+            self.emit({"type": "reading", "rect": p.window_rect()})
+        elif tool == "draw":
+            drawn = self._abandonable(lambda: draw.design(self.provider, str(args["what"])))
+            area = p.canvas()
+            self.emit({"type": "highlight", "rect": area, "label": describe(tool, args, None)})
+            self.stopping.wait(0.4)
+            self._check_stop()
+            p.draw(draw.fit(drawn, area), stopped=self.stopping.is_set)
+            self._check_stop()
         elif tool in ("click", "type_text"):
             if element is None:
                 return "No such element. Call get_screen and use a number from it."
@@ -307,6 +321,8 @@ class Agent:
         self.notes = []
         self.from_document = False
         tools = TOOLS + ([COMMAND] if self.shell and self.shell.on() and not self.guide else [])
+        tools += [DRAWING] if draw.wants_drawing(task) else []
+        tools += [WEBSITE] if WEB.search(task) else []
         try:
             if self.usage and self.settings["provider"] == "sarvam" and not getattr(self.provider, "local", False):
                 self.usage.check("tasks", "requests", "tokens")

@@ -634,6 +634,96 @@ class Windows(Platform):
         if busy and yours and pid_of(yours) != pid_of(found):
             give_back(yours)                        # you were in the middle of something: stay out of the way
 
+    def open_url(self, url: str):
+        with Windows.opening:
+            before = user32.GetForegroundWindow()
+            taken = self.taken()
+            os.startfile(url)
+            for attempt in range(50):
+                time.sleep(0.2)
+                front = self.front_window()
+                kind = ctypes.create_unicode_buffer(256)
+                user32.GetClassNameW(front, kind, 256)
+                browser = kind.value.startswith(("Chrome_WidgetWin", "MozillaWindowClass"))
+                if front and front not in taken and browser and (front != before or attempt >= 10):
+                    self.target, self.box = front, (0, None)
+                    time.sleep(2.0)             # the page needs a moment to draw itself
+                    return
+        raise PlatformError("The browser did not come forward with that page.")
+
+    def canvas(self) -> tuple:
+        """Where a picture can go: (x, y, width, height) on screen."""
+        window = self.window_rect()
+        if not window:
+            raise PlatformError("No window to draw in. Open the drawing app first.")
+        x, y, w, h = window
+        if self._class().startswith(("Chrome_WidgetWin", "MozillaWindowClass")):
+            page = max((e.rect for e in self.snapshot().elements if e.role == "document"), key=lambda r: r[2] * r[3], default=window)
+            px, py, pw, ph = page
+            return (px + pw * 27 // 100, py + ph * 20 // 100, pw * 50 // 100, ph * 64 // 100)     # clear of side panels and toolbars
+        stack, seen = [auto.ControlFromHandle(self.target)], 0
+        while stack and seen < 400:
+            control = stack.pop(0)
+            seen += 1
+            try:
+                named = f"{control.AutomationId} {control.Name} {control.ClassName}".lower()
+                box = control.BoundingRectangle
+                if "canvas" in named and box.right - box.left > 150 and box.bottom - box.top > 150:
+                    left, top = max(box.left, x), max(box.top, y)
+                    right, bottom = min(box.right, x + w), min(box.bottom, y + h)
+                    margin = min(right - left, bottom - top) // 20
+                    return (left + margin, top + margin, right - left - 2 * margin, bottom - top - 2 * margin)
+                stack.extend(control.GetChildren())
+            except Exception:
+                continue
+        return (x + w * 15 // 100, y + h * 28 // 100, w * 70 // 100, h * 60 // 100)
+
+    def draw(self, strokes: list, stopped=lambda: False):
+        """Hold the left button and move along each stroke. Lets go and stops if you move the mouse."""
+        def move(x, y):
+            left, top = user32.GetSystemMetrics(76), user32.GetSystemMetrics(77)
+            width, height = user32.GetSystemMetrics(78), user32.GetSystemMetrics(79)
+            user32.mouse_event(0x0001 | 0x8000 | 0x4000, (x - left) * 65535 // max(1, width - 1), (y - top) * 65535 // max(1, height - 1), 0, 0)
+
+        def check_still(x, y):
+            at = wintypes.POINT()
+            user32.GetCursorPos(ctypes.byref(at))
+            if abs(at.x - x) > 4 or abs(at.y - y) > 4:
+                raise PlatformError("You moved the mouse, so I stopped drawing.")
+
+        with self.borrowed():
+            mine = wintypes.POINT()
+            user32.GetCursorPos(ctypes.byref(mine))
+            try:
+                for stroke in strokes:
+                    if stopped():
+                        return
+                    under = user32.GetAncestor(user32.WindowFromPoint(wintypes.POINT(*stroke[0])), 2)
+                    if not self._ours(under):
+                        raise PlatformError("Something is covering the drawing area.")
+                    move(*stroke[0])
+                    time.sleep(0.03)
+                    user32.mouse_event(0x0002, 0, 0, 0, 0)          # left button down
+                    try:
+                        here = stroke[0]
+                        for there in stroke[1:]:
+                            steps = max(1, int(max(abs(there[0] - here[0]), abs(there[1] - here[1])) / 12))
+                            for i in range(1, steps + 1):
+                                x = here[0] + (there[0] - here[0]) * i // steps
+                                y = here[1] + (there[1] - here[1]) * i // steps
+                                move(x, y)
+                                time.sleep(0.006)
+                                check_still(x, y)
+                            here = there
+                            if stopped():
+                                return
+                    finally:
+                        user32.mouse_event(0x0004, 0, 0, 0, 0)      # and always up again
+                        time.sleep(0.03)
+                    Windows._mine = now_tick()
+            finally:
+                user32.SetCursorPos(mine.x, mine.y)
+
     def screenshot(self, hide: list) -> bytes:
         """Only the target window's own pixels, even if other windows are on top of it."""
         from PIL import ImageDraw

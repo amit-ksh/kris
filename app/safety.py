@@ -1,5 +1,6 @@
 """The safety gate. Plain code decides; nothing on screen or from the model can change it."""
 import re
+from urllib.parse import urlparse
 
 ASK_LABEL = re.compile(r"\b(send|submit|post|publish|pay|buy|purchase|order|checkout|delete|remove|discard|erase|format|uninstall|install|empty|share|confirm|sign ?out|log ?out|transfer|apply|accept|agree)\b|भेज|हटा|मिटा|भुगतान|खरीद", re.I)
 SECRET_LABEL = re.compile(r"password|passcode|\botp\b|one.time|\bcvv\b|\bcvc\b|card ?number|\bpin\b|aadhaar|\bssn\b|verification code|security code|पासवर्ड", re.I)
@@ -8,7 +9,8 @@ SHELL = re.compile(r"cmd(\.exe)?$|command prompt|powershell|pwsh|terminal|regedi
 SHELL_WINDOW = re.compile(r"command prompt|powershell|windows terminal|\bcmd\.exe\b|registry editor|^terminal\b|— zsh|— bash|^run$|\[terminal\]|^python \d|idle shell|^node\.js", re.I)
 BLOCKED_KEYS = {"win+r", "win+x", "meta+r", "meta+x", "cmd+space"}
 CHAT_TITLE = re.compile(r"mail|gmail|outlook|inbox|message|compose|whatsapp|telegram|slack|teams|discord|messenger|chat", re.I)
-CHANGES = ("click", "type_text", "press_keys")
+CHANGES = ("click", "type_text", "press_keys", "draw")
+DRAWING_APP = re.compile(r"paint|excalidraw|whiteboard|sketch|drawing|canvas|tldraw|krita|gimp|draw\.io|diagram", re.I)
 BROWSER_TITLE = re.compile(r"edge|chrome|firefox|brave|opera|safari|vivaldi", re.I)
 ADDRESS_BAR = re.compile(r"address and search|address bar|enter address|location bar|^address$", re.I)
 ADDRESS_KEYS = ("ctrl+l", "cmd+l", "alt+d", "ctrl+k", "ctrl+e", "f6")
@@ -58,6 +60,17 @@ def check(tool: str, args: dict, element=None, window: str = "", ask_moves: bool
         if BANK_TITLE.search(window or ""):
             return REFUSE, "Kris does not act on banking or payment pages."
     files = (window or "").endswith("[files]")
+    if tool == "draw":
+        if files:           # a drag there moves files about
+            return REFUSE, "Kris does not drag the mouse over your files."
+        if not DRAWING_APP.search(window or ""):
+            return ASK, f"Draw with the mouse in “{(window or 'this window')[:80]}”?"
+    if tool == "open_website":
+        url = str(args.get("url", "")).strip()
+        parts = urlparse(url)
+        if parts.scheme != "https" or not parts.hostname or "@" in parts.netloc or len(url) > 300 or any(c.isspace() for c in url):
+            return REFUSE, "Kris only opens plain https web addresses."
+        return ASK, f"Open {url} in your browser?"      # an address can carry information away, so you see all of it
     role = getattr(element, "role", "")
     if tool == "click":
         how = args.get("how")

@@ -75,6 +75,15 @@ class Provider:
         except (KeyError, IndexError, ValueError) as error:
             raise ProviderError("The AI service sent an unexpected reply.") from error
 
+    def sketch(self, messages: list, tools: list) -> dict:
+        """Designing a picture needs a sense of space: on Sarvam, gemma4 has it and the conversation model does not."""
+        model = VISION_MODEL if self.kind == "sarvam" else self.model
+        body = {"model": model, "messages": messages, "tools": tools, "tool_choice": "auto", "max_tokens": 4096, "temperature": 0.3}
+        try:
+            return self._request(body)["choices"][0]["message"]
+        except (KeyError, IndexError, ValueError) as error:
+            raise ProviderError("The AI service sent an unexpected reply.") from error
+
     def ask(self, instruction: str, text: str) -> str:
         """Explain or summarise text. No tools are offered, so the text cannot make anything happen."""
         body = {"model": self.model, "max_tokens": 2048, "temperature": 0.3, "messages": [

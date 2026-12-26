@@ -67,6 +67,9 @@ class Platform:
     def press_keys(self, keys: str): raise PlatformError("Not supported.")
     def scroll(self, element: Element | None, direction: str): raise PlatformError("Not supported.")
     def open_app(self, name: str): raise PlatformError("Not supported.")
+    def open_url(self, url: str): raise PlatformError("Not supported.")
+    def canvas(self) -> tuple: raise PlatformError("I cannot find a drawing area on this system.")
+    def draw(self, strokes: list, stopped=lambda: False): raise PlatformError("Not supported.")
     def screenshot(self, hide: list) -> bytes: raise PlatformError("Not supported.")
     def window_title(self) -> str: return ""
     def selected_text(self):
