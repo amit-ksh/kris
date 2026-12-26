@@ -393,7 +393,7 @@ class Agent:
                         break
                     this_call = tool + json.dumps({k: v for k, v in args.items() if k != "progress"}, sort_keys=True)
                     repeats, last_call = (repeats + 1 if this_call == last_call else 1), this_call
-                    if repeats >= 6:            # doing one thing over and over is not progress
+                    if repeats >= 6 and tool in ACTS:       # one action over and over; re-reading the screen may be waiting
                         summary = "I kept repeating the same step without getting anywhere, so I stopped."
                         break
                     result, ok = self._step(tool, args, steps)
