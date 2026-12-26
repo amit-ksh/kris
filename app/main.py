@@ -17,10 +17,12 @@ from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 from . import cursor, demo, feather, hotkeys as keyboard_chords, local, safety, secrets, translate, voice
 from .agent import Agent
 from .config import Settings, data_dir
+from .dictate import Dictation
 from .history import History
 from .platforms import base
 from .platforms.files import Files
 from .providers import Provider, ProviderError
+from .talk import Talk
 from .usage import LimitReached, Usage
 
 UI = pathlib.Path(__file__).parent / "ui"
@@ -88,6 +90,9 @@ class Kris(QObject):
         self.background = False                   # working behind your own window
         self.guiding = False                      # pointing things out instead of doing them
         self.last = None                          # (when, record) of the previous task, in memory only
+        self.turns = []                           # the last few exchanges of a spoken conversation
+        self.spoken = False                       # the running task was asked for by voice
+        self.asking = None                        # the question on screen, if any
         self.full_position = None
         self.recorder = voice.Recorder(on_level=lambda v: self.send({"type": "level", "value": v}))
         self.internal.connect(self._on_main)
@@ -99,6 +104,59 @@ class Kris(QObject):
         self.hold_limit = QTimer()
         self.hold_limit.setSingleShot(True)
         self.hold_limit.timeout.connect(lambda: self.hold_end())
+        self.dictation = Dictation(self)
+        self.talk = Talk(self)
+
+    # ----- helpers for voice -----
+    def is_open(self) -> bool:
+        """Is the full window on screen (not just the pill)?"""
+        return bool(self.window and self.window.isVisible() and self.window.width() != PILL[0])
+
+    def island(self, text, listening=False, talking=False):
+        self._island(text, listening, talking)
+
+    def flash(self, text):
+        """Say something briefly in the pill, without taking the keyboard."""
+        was_open = self.is_open()
+        if was_open:
+            return self.send({"type": "notice", "text": text})
+        self._island(text)
+        QTimer.singleShot(3500, lambda: self.settle(False))
+
+    def settle(self, was_open=False):
+        """Put the pill away once nothing needs it."""
+        if self.listening:
+            return
+        if self.busy:
+            return self._island("Carrying on…")
+        if was_open:
+            return self._compact(False)
+        self._dismiss()
+
+    def ears(self, on, level=0.0):
+        """The feather fans out while Kris listens in a conversation."""
+        if not self.pointer:
+            return
+        if not on:
+            return self.pointer.listen(-1)
+        if not self.pointer.isVisible():
+            self.target_box = QRect()
+            self.pointer.appear(QCursor.pos())
+        self.pointer.listen(level)
+
+    def heard(self, text):
+        """Words said in a conversation: the interface starts them like anything typed."""
+        self.event.emit(json.dumps({"type": "heard", "text": text, "island": True, "talk": True}))
+
+    def waiting_on(self, question) -> bool:
+        return self.busy and self.asking == question
+
+    def answer_by_voice(self, question, text):
+        if not self.waiting_on(question):
+            return
+        self.event.emit(json.dumps({"type": "answered", "id": question}))
+        self.do_reply({"id": question, "value": text})
+        self.island(f"Got it: {text}")
 
     # ----- events -----
     def send(self, event: dict):
@@ -155,8 +213,10 @@ class Kris(QObject):
                 self.pointer.glide(QPoint(window.left() + window.width() // 2, window.top() + min(140, window.height() // 3)))
                 self.scanner.around(window, "scan")
             return
-        if kind == "level" and self.holding and self.pointer:
-            self.pointer.listen(event["value"])
+        if kind == "level":
+            if self.holding and self.pointer:
+                self.pointer.listen(event["value"])
+            self.talk.level(event["value"])
         if self.pointer and self.pointer.isVisible():
             if kind == "thinking":
                 self.pointer.think(True)
@@ -199,19 +259,46 @@ class Kris(QObject):
             return
         if kind == "stop_key":
             self.hold_timer.stop()
-            if self.holding:
+            if self.holding or self.dictation.active:
                 self.cancel_mic()
                 self._dismiss()
             return self.do_stop({})
+        if kind == "dictate_down":
+            return self.dictation.start()
+        if kind == "dictate_up":
+            return self.dictation.finish()
+        if kind == "dictated":
+            return self.dictation.done(event["error"])
+        if kind == "talk_key":
+            return self.talk.toggle()
+        if kind == "talk_heard":
+            return self.talk.heard(event)
+        if kind == "said":
+            return self.talk.said(event)
         if kind == "spoken":
             return self._spoken(event["text"], event.get("error", ""))
         if kind == "done" and self.tray and (hidden or self.background):
             self.tray.showMessage("Kris", event["summary"][:200], self.tray.icon(), 8000)
-        if kind in ("approval", "question") and self.background:
-            need = event.get("title") or event.get("text") or ""
-            if self.tray:
-                self.tray.showMessage("Kris needs you", need[:200], self.tray.icon(), 8000)
+        need = event.get("title") or event.get("text") or ""
+        if kind in ("approval", "question") and self.background and self.tray:
+            self.tray.showMessage("Kris needs you", need[:200], self.tray.icon(), 8000)
+        if kind == "question":
+            self.asking = event["id"]
+        if kind == "question" and (self.talk.on or self.spoken) and self.sarvam_key():
+            self.talk.say(need, then="answer", question=event["id"])     # asked aloud, answered aloud
+        elif kind == "approval" and self.talk.on:
+            self.talk.say(need + " Please click Approve or Cancel.")     # heard, but never approved by voice
+        elif kind == "approval" and (self.spoken or self.background):
             self._say("Kris needs your OK. " + need)
+        elif kind == "question" and self.background:
+            self._say("Kris needs your answer. " + need)
+        if kind == "done" and self.talk.on:
+            if event["status"] == "stopped":
+                self.talk.stop()
+            else:
+                self.talk.say(event["summary"], then="listen")
+        if kind == "text_result" and self.talk.on:
+            self.talk.say(event["text"], then="listen")
         self.event.emit(json.dumps(event))
 
     def _show_step(self, event):
@@ -243,6 +330,26 @@ class Kris(QObject):
 
     def do_preview(self, data):
         """The plan only: one question to the model, with no tools, so nothing is touched."""
+        self._look(data, "preview", lambda provider, task, seen, rule:
+                   provider.plan(task, seen.text() if seen else "No window is open.", rule))
+
+    def do_ask(self, data):
+        """A question about the window in front. No tools are offered, so nothing can happen."""
+        def answer(provider, task, seen, rule):
+            screen = seen.text() if seen else "No window is open."
+            picture_needed = seen is not None and local.needs_picture(task, seen.elements)
+            text = "" if picture_needed else provider.answer(task, screen, rule)
+            if text and text.strip().strip(".").upper() != "LOOK":
+                return text
+            if seen is None or not (self.settings["vision"] and provider.vision_model):
+                return text if text and text != "LOOK" else provider.answer(task, screen, rule)
+            with self.platform.thread():
+                picture = self.platform.screenshot([e.rect for e in seen.elements if e.password])
+            return provider.see(picture, task + rule)
+
+        self._look(data, "ask", answer)
+
+    def _look(self, data, what, think):
         task = str(data.get("task", "")).strip()[:2000]
         self.job += 1
         job = self.job
@@ -253,13 +360,13 @@ class Kris(QObject):
 
         if not task or self.busy:
             return
-        if self.pointer:
+        if self.pointer and not self.talk.on:
             self.pointer.leave()
         self._compact(False)
         if self.window and not self.window.isVisible():
             self._reveal()
         if self.settings["signed_in"] == "demo":
-            return reply(ok=False, text="Preview needs a Sarvam key or your own agent.")
+            return reply(ok=False, text=f"{what.title()} needs a Sarvam key or your own agent.")
 
         def work():
             try:
@@ -270,12 +377,13 @@ class Kris(QObject):
                     self.send({"type": "scan", "rect": self.platform.window_rect()})
                 with self.platform.thread():
                     seen = self.platform.snapshot() if self.platform.window_title() else None
-                    screen = seen.text() if seen else "No window is open."
                     if seen:
                         self.send({"type": "seen", "rects": [e.rect for e in seen.elements if e.rect]})
-                result = provider.plan(task, screen, voice.reply_rule(task))
-                self.result = ("", result, "")
-                reply(ok=True, text=result, replace=False, speak=False)
+                result = think(provider, task, seen, voice.reply_rule(task))
+                self.result = ("", result, voice.language_of(task) if what == "ask" else "")
+                reply(ok=True, text=result, replace=False, speak=what == "ask" and bool(self.sarvam_key()))
+                if what == "ask" and not self.talk.on:
+                    self._say(result, limit=600)
             except (ProviderError, LimitReached, base.PlatformError) as error:
                 reply(ok=False, text=str(error))
             except Exception as error:
@@ -283,7 +391,7 @@ class Kris(QObject):
 
         threading.Thread(target=work, daemon=True).start()
 
-    def _say(self, text):
+    def _say(self, text, limit=180):
         """A short spoken update, only if spoken replies are on."""
         key = self.sarvam_key()
         if not (key and self.settings["speak"]):
@@ -291,7 +399,7 @@ class Kris(QObject):
 
         def work():
             try:
-                self.usage.add(tts_chars=voice.speak(key, text))
+                self.usage.add(tts_chars=voice.speak(key, text, limit=limit))
             except Exception:
                 pass                # an update that cannot be spoken is still on screen
 
@@ -351,6 +459,8 @@ class Kris(QObject):
 
     def tapped(self):
         """The shortcut was pressed and released quickly."""
+        if self.talk.on or self.talk.ear:
+            self.talk.stop()
         if self.busy and self.window and self.window.width() == PILL[0]:
             return self.do_correct({})
         if self.window and self.window.isVisible() and self.window.isActiveWindow():
@@ -374,6 +484,8 @@ class Kris(QObject):
         return box[0]
 
     def hold_start(self):
+        if self.talk.on or self.talk.ear:
+            self.talk.stop()                        # holding the shortcut takes over from a conversation
         if self.holding or self.listening:
             return
         key = self.sarvam_key()
@@ -398,7 +510,7 @@ class Kris(QObject):
         self._island("Listening… release to " + ("correct" if self.busy else "run"), True)
         self.hold_limit.start(voice.MAX_SECONDS * 1000)
 
-    def _island(self, text, listening=False):
+    def _island(self, text, listening=False, talking=False):
         """The small pill, shown without taking the keyboard from the window you are in."""
         if not self.window:
             return
@@ -406,7 +518,8 @@ class Kris(QObject):
         if not self.window.isVisible():
             self._reveal()
         self.window.raise_()
-        self.event.emit(json.dumps({"type": "island", "text": text, "listening": listening}))
+        self.event.emit(json.dumps({"type": "island", "text": text, "listening": listening,
+                                    "talking": talking or self.talk.on}))
 
     def _dismiss(self):
         """Put the island away again when there is nothing to do."""
@@ -425,6 +538,8 @@ class Kris(QObject):
             self.event.emit(json.dumps({"type": "compact", "on": False}))
 
     def hold_end(self):
+        if self.dictation.active:
+            return self.dictation.finish()
         self.hold_limit.stop()
         if not self.holding:
             return
@@ -668,7 +783,7 @@ class Kris(QObject):
 
     def do_signout(self, data):
         self.do_stop({})
-        self.last = None
+        self.last, self.turns = None, []
         secrets.forget("sarvam")
         secrets.forget("custom")
         self.settings.update({"signed_in": "", "provider": "sarvam"})
@@ -691,6 +806,10 @@ class Kris(QObject):
             return
         demo_mode = self.settings["signed_in"] == "demo"
         how = data.get("how") or "do"
+        self.spoken = bool(data.get("spoken"))
+        if how == "do" and not demo_mode and local.wants_answer(task):
+            self.send({"type": "asked", "task": task})          # a question about the screen, not a job
+            return self.do_ask(data)
         self.guiding = not demo_mode and (how == "guide" or local.wants_guide(task))
         try:
             if demo_mode:
@@ -724,6 +843,8 @@ class Kris(QObject):
 
     def _earlier(self) -> str:
         """The previous task, if it was recent enough that "do the same" would mean it."""
+        if self.talk.on and self.turns:
+            return "\n".join(self.turns)
         return self.last[1] if self.last and time.time() - self.last[0] < 30 * 60 else ""
 
     def _run(self, agent, task, demo_mode):
@@ -732,11 +853,13 @@ class Kris(QObject):
             status, summary, steps = agent.run(task, earlier) if earlier else agent.run(task)
             if not demo_mode:
                 done = "; ".join(s["text"] for s in steps if s["state"] == "done")[:600]
-                self.last = (time.time(), f"Task: {task[:300]}\nDone: {done or 'nothing'}\nResult: {summary[:300]}")
+                record = f"Task: {task[:300]}\nDone: {done or 'nothing'}\nResult: {summary[:300]}"
+                self.last = (time.time(), record)
+                self.turns = (self.turns + [record])[-4:] if self.talk.on else [record]
             if not demo_mode and self.settings["history"]:
                 self.history.add(task, status, summary, [s["text"] for s in steps])
             key = self.sarvam_key()
-            if status == "done" and self.settings["speak"] and key:
+            if status == "done" and self.settings["speak"] and key and not self.talk.on:
                 try:
                     self.usage.add(tts_chars=voice.speak(key, summary))
                 except Exception as error:
@@ -765,6 +888,8 @@ class Kris(QObject):
                 self._compact(True)
 
     def do_stop(self, data):
+        if self.talk.on or self.talk.ear:
+            self.talk.stop()
         if self.agent:
             self.agent.stop()
         for overlay in (self.frame, self.scanner):
@@ -783,6 +908,11 @@ class Kris(QObject):
 
     def cancel_mic(self):
         """Drop whatever is being recorded. Called whenever the listening screen goes away."""
+        if self.talk.ear is not None:
+            return self.talk.stop()
+        if self.dictation.active:
+            return self.dictation.cancel()
+        self.holding = False
         if self.listening:
             self.listening = False
             if self.pointer:
@@ -795,7 +925,12 @@ class Kris(QObject):
     def do_mic_cancel(self, data):
         self.cancel_mic()
 
+    def do_talk(self, data):
+        self.talk.toggle()
+
     def do_mic_start(self, data):
+        if self.listening:
+            return self.send({"type": "heard", "text": "", "error": "Kris is already listening."})
         try:
             self.recorder.start(self.settings["microphone"])
             self.listening = True
@@ -839,10 +974,12 @@ class Kris(QObject):
             self.window.windowHandle().startSystemMove()
 
 def hotkeys(kris):
-    main_key = keyboard_chords.Chord(kris.settings["hotkey"], lambda: kris.send({"type": "chord_down"}),
-                                     lambda: kris.send({"type": "chord_up"}))
-    stop_key = keyboard_chords.Chord(kris.settings["stop_hotkey"], lambda: kris.send({"type": "stop_key"}))
-    return keyboard_chords.listen([main_key, stop_key])
+    def chord(setting, down, up=None):
+        return keyboard_chords.Chord(kris.settings[setting], lambda: kris.send({"type": down}),
+                                     (lambda: kris.send({"type": up})) if up else (lambda: None))
+
+    return keyboard_chords.listen([chord("hotkey", "chord_down", "chord_up"), chord("stop_hotkey", "stop_key"),
+                                   chord("dictate_hotkey", "dictate_down", "dictate_up"), chord("talk_hotkey", "talk_key")])
 
 def instance_name() -> str:
     return "kris-" + hashlib.sha1(str(data_dir()).encode()).hexdigest()[:12]
@@ -881,6 +1018,7 @@ def tray_for(app, kris, icon):
     # lambdas on purpose: connecting a bridge method directly would add a slot to it, and if the page
     # has already connected, that silently stops every later update from reaching the interface
     menu.addAction("Open Kris\tCtrl+Alt+K (hold to talk)", lambda: kris.toggle())
+    menu.addAction("Talk with Kris\tCtrl+Alt+T", lambda: kris.talk.toggle())
     menu.addAction("Stop task\tCtrl+Alt+.", lambda: kris.do_stop({}))
     menu.addSeparator()
     menu.addAction("Quit", app.quit)

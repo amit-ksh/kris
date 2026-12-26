@@ -2,7 +2,7 @@
 (()=>{
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const P={folder:"M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",mail:"M4 6h16v12H4zM4 7l8 6 8-6",form:"M7 3h10v18H7zM10 8h4M10 12h4M10 16h2",search:"M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4",image:"M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4",note:"M5 4h14v16H5zM8 9h8M8 13h8M8 17h5",mic:"M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3",key:"M8 11a4 4 0 1 0 0 .1M11 13l8 8M16 18l2-2",term:"M4 5h16v14H4zM8 10l3 2-3 2M13 15h4",play:"M8 5l11 7-11 7z",shield:"M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z",globe:"M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM4 12h16M12 4c2.5 2.5 2.5 13.5 0 16M12 4c-2.5 2.5-2.5 13.5 0 16",spark:"M12 4l1.8 6.2L20 12l-6.2 1.8L12 20l-1.8-6.2L4 12l6.2-1.8z",lines:"M5 7h14M5 12h14M5 17h9",plug:"M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"};
+const P={folder:"M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",mail:"M4 6h16v12H4zM4 7l8 6 8-6",form:"M7 3h10v18H7zM10 8h4M10 12h4M10 16h2",search:"M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4",image:"M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4",note:"M5 4h14v16H5zM8 9h8M8 13h8M8 17h5",mic:"M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3",key:"M8 11a4 4 0 1 0 0 .1M11 13l8 8M16 18l2-2",term:"M4 5h16v14H4zM8 10l3 2-3 2M13 15h4",play:"M8 5l11 7-11 7z",shield:"M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z",globe:"M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM4 12h16M12 4c2.5 2.5 2.5 13.5 0 16M12 4c-2.5 2.5-2.5 13.5 0 16",spark:"M12 4l1.8 6.2L20 12l-6.2 1.8L12 20l-1.8-6.2L4 12l6.2-1.8z",lines:"M5 7h14M5 12h14M5 17h9",plug:"M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4",wave:"M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"};
 const svg=n=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${P[n]}"/></svg>`;
 const ico=(n,c)=>`<span class="ico" style="--c:${c}">${svg(n)}</span>`;
 const tick=`<svg viewBox="0 0 24 24"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg>`;
@@ -87,11 +87,13 @@ let pending=null;
 let sel=-1,rows=[];
 function home(el){
   $("slot").innerHTML=`<input id="q" placeholder="Ask Kris anything…" autocomplete="off" aria-label="Task" spellcheck="false">
-    <button class="icbtn" id="mic" aria-label="Speak your task" title="${S.voice?"Speak (click again when done)":"Voice needs a Sarvam key"}" ${S.voice?"":"disabled"}>${svg("mic")}</button>`;
+    <button class="icbtn" id="mic" aria-label="Speak your task" title="${S.voice?"Speak (click again when done)":"Voice needs a Sarvam key"}" ${S.voice?"":"disabled"}>${svg("mic")}</button>
+    <button class="icbtn" id="talk" aria-label="Talk with Kris" title="${S.voice?"Talk with Kris (Ctrl Alt T)":"Voice needs a Sarvam key"}" ${S.voice?"":"disabled"}>${svg("wave")}</button>`;
+  $("talk").onclick=()=>call("talk");
   const picked=S.selection||"",lang=()=>S.settings.translate_to;
   const options=Object.entries(S.languages||{}).map(([code,name])=>`<option value="${esc(code)}" ${code===lang()?"selected":""}>${esc(name)}</option>`).join("");
   const modes=[["auto","Auto","Pointer only when visible"],["watch","Watch","Always show the pointer"],["background","Background","Quiet, reports in the corner"]];
-  const hows=[["do","Do it","Kris does the task"],["guide","Show me","Kris points, you do it"],["preview","Preview","Plan only, nothing is touched"]];
+  const hows=[["do","Do it","Kris does the task"],["guide","Show me","Kris points, you do it"],["preview","Preview","Plan only, nothing is touched"],["ask","Ask","A question about the window"]];
   const practice=S.signed_in==="demo";if(practice)how="do";
   const hint=()=>how==="do"?modes.find(x=>x[0]===S.settings.work_mode)?.[2]||"":hows.find(x=>x[0]===how)[2];
   const pills=(list,attr,on)=>list.map(([v,n,d])=>`<button role="radio" data-${attr}="${v}" aria-checked="${on===v}" title="${d}">${n}</button>`).join("");
@@ -132,18 +134,21 @@ function home(el){
     el.querySelectorAll("[data-work]").forEach(x=>x.setAttribute("aria-checked",x===b));
     S=await call("settings",{values:{work_mode:b.dataset.work}});$("modehint").textContent=hint();q.focus()});
   el.querySelectorAll("[data-how]").forEach(b=>b.onclick=()=>{how=b.dataset.how;
-    el.querySelectorAll("[data-how]").forEach(x=>x.setAttribute("aria-checked",x===b));$("workgrp").hidden=how!=="do";$("modehint").textContent=hint();q.focus()});
+    el.querySelectorAll("[data-how]").forEach(x=>x.setAttribute("aria-checked",x===b));$("workgrp").hidden=how!=="do";$("modehint").textContent=hint();q.placeholder=how==="ask"?"Ask about the window in front…":"Ask Kris anything…";q.focus()});
   $("list").classList.add("stagger");draw();q.focus();
 }
 function level(v){const bars=document.querySelectorAll("#wave i");bars.forEach((b,i)=>{const mid=1-Math.abs(i-20)/22;b.style.height=4+v*30*mid*(.5+Math.random()*.7)+"px"})}
 
 /* ---------- running ---------- */
-function start(task){
+function start(task,spoken=false){
   if(!task||(run&&!run.result))return;
-  if(how==="preview"&&S.signed_in!=="demo"){run=null;text={action:"preview",task,waiting:true};mark("thinking");show("text");return call("preview",{task})}
+  const way=spoken&&how==="preview"?"do":how;       // something said aloud is meant to happen
+  if((way==="preview"||way==="ask")&&S.signed_in!=="demo")return look(way,task);
   run={task,steps:[],notes:[],card:null,result:null,thinking:true,undo:false};mark("thinking");state("Working","busy");$("pilltext").textContent="Thinking…";$("pillsub").textContent=task;
-  show("run");call("run",{task,how});
+  show("run");call("run",{task,how:way,spoken});
 }
+/* a plan or an answer: text only, nothing on the computer changes */
+function look(action,task){run=null;text={action,task,waiting:true};mark("thinking");show("text");return call(action,{task})}
 function drawRun(el){
   if(!run)return home(el);
   title(run.result?"Finished":"Working on it");
@@ -193,7 +198,7 @@ function choose(row){
 }
 function drawText(el){
   if(!text)return home(el);
-  const titles={translate:"Translation",explain:"Explanation",summarise:"Summary",preview:"The plan"};title(titles[text.action]);
+  const titles={translate:"Translation",explain:"Explanation",summarise:"Summary",preview:"The plan",ask:"Answer"};title(titles[text.action]);
   if(text.waiting){el.innerHTML=`<span class="dots" aria-label="Working"><i></i><i></i><i></i></span>`;return}
   el.innerHTML=`<div class="card"><div class="answer ${text.ok?"":"bad"}" id="answer">${esc(text.text)}</div></div>${text.cut?`<p class="below">Only the first 4,000 characters were translated.</p>`:""}
     <div class="actions">${text.ok?`${text.action==="preview"?`<button class="b primary" id="doit">Do it</button>`:""}<button class="b ${text.action==="preview"?"":"primary"}" id="copy">Copy</button>${text.replace?`<button class="b" id="replace">Replace selection</button>`:""}${text.speak?`<button class="b" id="say">Speak</button>`:""}`:""}<button class="b" id="back">Done</button></div>`;
@@ -242,7 +247,7 @@ function settings(el){
     <div class="set"><span class="t">Steps per task<small>Kris gives up after this many actions</small></span><input class="field num" type="number" min="1" max="60" data-limit="steps" value="${l.steps}" aria-label="Steps per task"></div></div>
     <p class="group">Behaviour</p><div class="box">
     ${sw("glow","Screen glow","A light round the edges while Kris works")}${sw("speak","Spoken replies","Kris reads the result aloud (uses Sarvam)")}${sw("ask_moves","Ask before moving files","Sending and deleting always ask")}${sw("vision","Allow screenshots","Used only when the screen text is not enough")}${sw("history","Keep history","On this computer only")}</div>
-    <p class="below">Stop a running task with Ctrl Alt . from anywhere.</p>`;
+    <p class="below">Anywhere: hold Ctrl Alt K to give a task, hold Ctrl Alt D to dictate, tap Ctrl Alt T to talk, Ctrl Alt . to stop.</p>`;
   requestAnimationFrame(()=>requestAnimationFrame(()=>el.querySelectorAll(".meter i").forEach(i=>i.style.width=i.dataset.w+"%")));
   const save=async values=>{S=await call("settings",{values});paint()};
   el.onclick=async e=>{const t=e.target.closest("[data-sw],[data-theme],[data-act]");if(!t)return;
@@ -259,11 +264,13 @@ function on(ev){
   if(ev.type==="signin"){if(ev.ok){S=ev.state;run=null;toast("You are in");show("home");mark("done")}else if(pending){welcome(pending.el,pending.mode,ev.error)}else toast(ev.error);pending=null;return}
   if(ev.type==="window"){S.window=ev.title;return}
   if(ev.type==="level"){const p=$("pill");if(p.classList.contains("listening")){p.querySelectorAll(".beats i").forEach((b,i)=>b.style.transform=`scaleY(${Math.min(1,.22+ev.value*(1.1-Math.abs(i-1.5)*.25)*(.6+Math.random()*.7))})`);return}return level(ev.value)}
-  if(ev.type==="island"){$("pill").classList.toggle("listening",ev.listening);$("pilltext").textContent=ev.text;if(!ev.listening)$("pill").querySelectorAll(".beats i").forEach(b=>b.style.transform="");return}
+  if(ev.type==="island"){if(!run||run.result)$("pillsub").textContent=ev.talking?"Conversation":"";$("pill").classList.toggle("listening",ev.listening);$("pill").classList.toggle("talking",!!ev.talking);$("pilltext").textContent=ev.text;if(!ev.listening)$("pill").querySelectorAll(".beats i").forEach(b=>b.style.transform="");return}
   if(ev.type==="selection"){S.selection=ev.selection;if(view==="home"){const typed=$("q")?.value||"";show("home");if(typed){$("q").value=typed;$("q").dispatchEvent(new Event("input"))}}else if(ev.selection&&(!run||run.result)){if(run)run=null;show("home")}return}
   if(ev.type==="text_result"){if(!text)return;text={...text,...ev,waiting:false};mark(ev.ok?"done":"");state(ev.ok?"Done":"Failed",ev.ok?"ok":"bad");if(view==="text")show("text");return}
   if(ev.type==="heard"){micOff();mark();state("Ready");
-    if(ev.error)return toast(ev.error);if(!ev.text)return toast("I did not catch that. Try again.");const q=$("q");if(q)q.value=ev.text;if(run?.result)run=null;return start(ev.text)}
+    if(ev.error)return toast(ev.error);if(!ev.text)return toast("I did not catch that. Try again.");const q=$("q");if(q)q.value=ev.text;if(run?.result)run=null;return start(ev.text,true)}
+  if(ev.type==="asked"){run=null;text={action:"ask",task:ev.task,waiting:true};mark("thinking");show("text");return}
+  if(ev.type==="answered"){if(run?.card?.id===ev.id){run.card=null;run.thinking=true;mark("thinking");live()}return}
   if(ev.type==="mic_cancelled"){micOff();mark();state("Ready");return}
   if(ev.type==="compact"){document.body.classList.toggle("compact",ev.on);$("pill").hidden=!ev.on;if(!ev.on){$("pill").classList.remove("listening");lastHeight=0;fit()}return}
   if(ev.type==="focus"){const w=$("win");w.classList.remove("appear");void w.offsetWidth;w.classList.add("appear");if(view==="home")$("q")?.focus();return}

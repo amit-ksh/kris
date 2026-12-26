@@ -37,6 +37,34 @@ def is_silent(audio: bytes) -> bool:
         samples = numpy.frombuffer(file.readframes(file.getnframes()), dtype=numpy.int16)
     return samples.size == 0 or int(numpy.abs(samples.astype(int)).max()) < SILENT_PEAK
 
+class Endpointer:
+    """Decides, from the loudness of each block of sound, when someone has finished speaking."""
+    def __init__(self, wait: float = 8.0, hush: float = 1.3, longest: float = 27.0):
+        self.wait, self.hush, self.longest = wait, hush, longest
+        self.noise, self.loud, self.quiet, self.total, self.speaking = 1.0, 0, 0.0, 0.0, False
+
+    def feed(self, level: float, seconds: float = 0.1) -> str:
+        """Returns "spoke" when they are done, "nothing" if they never started, else ""."""
+        self.total += seconds
+        self.noise = min(self.noise, level)
+        threshold = min(0.12, max(0.025, self.noise * 3))      # follows the room, within limits
+        if level > threshold:
+            self.loud, self.quiet = self.loud + 1, 0.0
+            self.speaking = self.speaking or self.loud >= 2      # one click or knock is not speech
+        else:
+            self.loud, self.quiet = 0, self.quiet + seconds
+        if self.speaking:
+            return "spoke" if self.quiet >= self.hush or self.total >= self.longest else ""
+        return "nothing" if self.total >= self.wait else ""
+
+def hush():
+    """Stop anything Kris is saying."""
+    try:
+        import sounddevice
+        sounddevice.stop()
+    except Exception:
+        pass
+
 class Recorder:
     def __init__(self, on_level=None):
         self.on_level, self.stream, self.chunks = on_level, None, []
@@ -120,7 +148,8 @@ def brief(text: str, limit: int = 180) -> str:
     end = max(cut.rfind(mark) for mark in (". ", "? ", "! ", "। "))
     return cut[:end + 1] if end > 40 else cut.rsplit(" ", 1)[0] + "…"
 
-def speak(key: str, text: str, post=requests.post, language: str = "", limit: int = 180) -> int:
+def speak(key: str, text: str, post=requests.post, language: str = "", limit: int = 180, wait: bool = False) -> int:
+    """Says `text` aloud. With `wait`, returns only once it has finished, so the microphone does not hear it."""
     text = brief(text, limit)
     reply = post(f"{SARVAM}/text-to-speech", headers={"api-subscription-key": key},
                  json={"text": text, "target_language_code": language or language_of(text), "model": "bulbul:v3"}, timeout=60)
@@ -134,6 +163,11 @@ def speak(key: str, text: str, post=requests.post, language: str = "", limit: in
         with wave.open(io.BytesIO(audio)) as file:
             data = numpy.frombuffer(file.readframes(file.getnframes()), dtype=numpy.int16)
             sounddevice.play(data.reshape(-1, file.getnchannels()), file.getframerate())
+            if wait:
+                sounddevice.wait()
 
-    threading.Thread(target=play, daemon=True).start()
+    if wait:
+        play()
+    else:
+        threading.Thread(target=play, daemon=True).start()
     return len(text)

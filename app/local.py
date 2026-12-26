@@ -31,6 +31,23 @@ REPLIES = {
 DECLINED = {"en": "Okay, I did not do that.", "hinglish": "Theek hai, maine nahi kiya.", "hi": "ठीक है, मैंने ऐसा नहीं किया।"}
 GUIDE = re.compile(r"^\s*(show me how|guide me|teach me how)\b|\bkaise\b.*\b(sikhao|dikhao)\b|कैसे.*(सिखाओ|दिखाओ)", re.I)
 
+SEEN = r"(error|screen|window|message|warning|popup|pop-up|dialog|notification)"
+QUESTION = re.compile(rf"^\s*(what('?s| is| does| do)|why( is| does| am|'?s)?|explain|read out)\b.{{0,40}}\b{SEEN}\b"
+                      rf"|^\s*(yeh|ye|is)\b.{{0,20}}\b{SEEN}\b.{{0,20}}\b(kya|kyun|matlab|samjhao)\b"
+                      rf"|(एरर|त्रुटि|स्क्रीन|मैसेज|संदेश).{{0,30}}(क्या है|क्यों|मतलब|समझाओ)", re.I)
+THEN_ACT = re.compile(r"\b(and|then|fix|solve|close|send|save|aur|phir|fir|theek|thik)\b|ठीक करो|बंद करो", re.I)
+
+VISUAL = re.compile(r"\b(pictures?|images?|photos?|charts?|graphs?|diagrams?|icons?|colou?rs?|logo|looks? like|screenshot|tasveer|rang)\b"
+                    r"|तस्वीर|चित्र|रंग|ग्राफ|चार्ट", re.I)
+
+def needs_picture(question: str, elements: list) -> bool:
+    """The text of a window leaves out what it looks like, and some windows have almost no text."""
+    return bool(VISUAL.search(question)) or sum(bool(e.name or e.value) for e in elements) < 3
+
+def wants_answer(task: str) -> bool:
+    """A question about what is on the screen, with nothing to be done."""
+    return bool(QUESTION.search(task)) and not THEN_ACT.search(task)
+
 def wants_guide(task: str) -> bool:
     """Did they ask to be shown, not to have it done?"""
     return bool(GUIDE.search(task))

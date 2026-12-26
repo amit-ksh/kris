@@ -230,6 +230,7 @@ a.link{color:var(--accent);cursor:pointer}a.link:hover{text-decoration:underline
 @keyframes beat{0%,100%{transform:scaleY(.25)}50%{transform:scaleY(1)}}
 #pill.listening{box-shadow:0 0 0 1.5px #32d4b6,0 4px 11px rgba(0,0,0,.38)}
 #pill.listening .tool{display:none}
+#pill.listening.talking .tool.stop{display:grid}
 #pill.listening .beats{display:flex;margin-right:8px;height:22px}
 #pill.listening .beats i{animation:none;transform:scaleY(.22);transition:transform .09s linear}
 body.compact{padding:8px 12px 18px}

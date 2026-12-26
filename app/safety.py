@@ -2,7 +2,7 @@
 import re
 
 ASK_LABEL = re.compile(r"\b(send|submit|post|publish|pay|buy|purchase|order|checkout|delete|remove|discard|erase|format|uninstall|install|empty|share|confirm|sign ?out|log ?out|transfer|apply|accept|agree)\b|भेज|हटा|मिटा|भुगतान|खरीद", re.I)
-SECRET_LABEL = re.compile(r"password|passcode|\botp\b|one.time|\bcvv\b|\bcvc\b|card ?number|\bpin\b|aadhaar|\bssn\b|पासवर्ड", re.I)
+SECRET_LABEL = re.compile(r"password|passcode|\botp\b|one.time|\bcvv\b|\bcvc\b|card ?number|\bpin\b|aadhaar|\bssn\b|verification code|security code|पासवर्ड", re.I)
 BANK_TITLE = re.compile(r"\bbank\b|netbanking|net banking|paypal|\bupi\b|paytm|phonepe|google pay", re.I)
 SHELL = re.compile(r"cmd(\.exe)?$|command prompt|powershell|pwsh|terminal|regedit|registry|^run$|wsl|bash|shell|script|python|^idle|node\.?js|^node$|anaconda|iterm|alacritty|wezterm|putty|mintty|^kitty$|^hyper$|^warp$|^console$|automator", re.I)
 SHELL_WINDOW = re.compile(r"command prompt|powershell|windows terminal|\bcmd\.exe\b|registry editor|^terminal\b|— zsh|— bash|^run$|\[terminal\]|^python \d|idle shell|^node\.js", re.I)
@@ -31,6 +31,18 @@ def pick_app(wanted: str, names: list):
     exact = [n for n in usable if n.lower() == wanted]
     starts = [n for n in usable if re.search(r"(?<![a-z0-9])" + re.escape(wanted), n.lower())]
     return min(exact or starts, key=len, default=None)
+
+def dictation(window: str, field: str = "", password: bool = False, editable: bool = True) -> str:
+    """Why dictated words must not be typed here, or "" if they may be."""
+    if SHELL_WINDOW.search(window or ""):
+        return "Kris does not type into a command shell."
+    if BANK_TITLE.search(window or ""):
+        return "Kris does not type on banking or payment pages."
+    if password or SECRET_LABEL.search(field or ""):
+        return "That looks like a password, OTP or card box, so please type it yourself."
+    if not editable:
+        return "Click in a text box first, then hold the shortcut."
+    return ""
 
 def check(tool: str, args: dict, element=None, window: str = "", ask_moves: bool = True):
     """Returns (verdict, reason)."""

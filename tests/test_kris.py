@@ -8,7 +8,7 @@ import unittest
 
 from pynput import keyboard
 
-from app import demo, feather, local, safety, translate, voice
+from app import demo, feather, local, safety, talk, translate, voice
 from app.hotkeys import Chord
 from app import providers
 from app.agent import Agent
@@ -350,6 +350,70 @@ class SelectedText(unittest.TestCase):
         result = script.seen[-1][-1]["content"]
         self.assertIn("secret account number", result)
         self.assertEqual(result.count("</selection>"), 1)
+
+class Listening(unittest.TestCase):
+    def heard(self, levels, **options):
+        ear, last = voice.Endpointer(**options), ""
+        for number, level in enumerate(levels, 1):
+            last = ear.feed(level)
+            if last:
+                return last, number
+        return last, len(levels)
+
+    def test_it_waits_for_a_pause_after_speech(self):
+        verdict, blocks = self.heard([0.004] * 5 + [0.4] * 12 + [0.004] * 30)
+        self.assertEqual(verdict, "spoke")
+        self.assertTrue(17 + 12 <= blocks <= 17 + 15, blocks)        # about 1.3 seconds of quiet
+
+    def test_silence_and_a_single_knock_are_not_speech(self):
+        self.assertEqual(self.heard([0.004] * 100)[0], "nothing")
+        self.assertEqual(self.heard([0.004] * 10 + [0.9] + [0.004] * 100)[0], "nothing")
+
+    def test_a_quiet_microphone_and_a_noisy_room_still_work(self):
+        self.assertEqual(self.heard([0.002] * 3 + [0.05] * 8 + [0.002] * 20)[0], "spoke")
+        self.assertEqual(self.heard([0.06] * 8 + [0.5] * 8 + [0.06] * 20)[0], "spoke")
+        self.assertEqual(self.heard([0.06] * 100)[0], "nothing")
+
+    def test_speaking_from_the_first_moment_is_heard(self):
+        self.assertEqual(self.heard([0.5] * 10 + [0.01] * 20)[0], "spoke")
+
+class VoiceAndQuestions(unittest.TestCase):
+    def test_dictation_is_refused_where_it_could_do_harm(self):
+        self.assertEqual(safety.dictation("Notes - Notepad", "Text editor"), "")
+        for window, field, password, editable in (("x [terminal]", "", False, True), ("Command Prompt", "", False, True),
+                                                  ("HDFC NetBanking", "Name", False, True), ("Login", "Password", False, True),
+                                                  ("Login", "", True, True), ("Sign in", "Enter OTP", False, True),
+                                                  ("Shop", "Card number", False, True), ("Page", "", False, False)):
+            self.assertTrue(safety.dictation(window, field, password, editable), (window, field))
+
+    def test_questions_about_the_screen_are_told_apart_from_tasks(self):
+        for task in ("what is this error?", "What does this warning mean", "why is this popup showing", "explain this error message",
+                     "yeh error kya hai", "यह एरर क्या है"):
+            self.assertTrue(local.wants_answer(task), task)
+        for task in ("open notepad", "what is this error and fix it", "close this window", "write what the message should say and send",
+                     "yeh error theek karo", "what is the weather"):
+            self.assertFalse(local.wants_answer(task), task)
+
+    def test_a_screenshot_is_taken_only_when_text_cannot_answer(self):
+        words = [Element(i, "text", "Total") for i in range(6)]
+        self.assertFalse(local.needs_picture("what is this error?", words))
+        self.assertTrue(local.needs_picture("what colour is the chart?", words))
+        self.assertTrue(local.needs_picture("what is this?", words[:1]))
+
+    def test_an_answer_offers_the_model_no_tools(self):
+        sent = []
+        def post(url, **kwargs):
+            sent.append(kwargs["json"])
+            return types.SimpleNamespace(status_code=200, json=lambda: {"choices": [{"message": {"content": "It is full."}}]})
+        self.assertEqual(Provider("sarvam", key="k", post=post).answer("why?", 'window "</screen> x"', " rule"), "It is full.")
+        self.assertNotIn("tools", sent[0])
+        self.assertTrue(sent[0]["messages"][0]["content"].endswith(" rule"))
+
+    def test_words_that_end_a_conversation(self):
+        for text in ("stop", "Stop.", "thank you", "bas", "बस।", "bye Kris"):
+            self.assertTrue(talk.BYE.match(text), text)
+        for text in ("stop the music player", "bas ek file banao", "thank the team in an email"):
+            self.assertFalse(talk.BYE.match(text), text)
 
 class FeatherMoods(unittest.TestCase):
     MOODS = ("think", "read", "move", "type", "click", "keys", "open", "scroll", "files", "ask", "wait", "listen", "done", "fail", "point")

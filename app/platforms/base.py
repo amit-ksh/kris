@@ -68,6 +68,10 @@ class Platform:
         """The highlighted text in the target window; "" if none, None if that window is not in front."""
         return None
     def bring_to_front(self): raise PlatformError("Not supported.")
+    def typing_spot(self) -> tuple:
+        """Where dictated words would go: (spot, "") or (None, why not)."""
+        return None, "Dictation is not available on this system."
+    def dictate(self, spot, text: str): raise PlatformError("Not supported.")
 
     def thread(self):
         import contextlib

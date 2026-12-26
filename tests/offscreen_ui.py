@@ -19,7 +19,7 @@ os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--disable-gpu --log-level=3
 
 from PySide6.QtWidgets import QApplication
 
-from app import local, main
+from app import local, main, voice
 from app.config import Settings
 from app.platforms.base import Element, Platform, Snapshot
 
@@ -112,7 +112,7 @@ def start(script, task, how="do"):
 
 check("interface loads", until(lambda: js("window.krisReady")))
 check("ask screen: both choices are there",
-      js("[...document.querySelectorAll('[data-how]')].map(b=>b.textContent).join()") == "Do it,Show me,Preview"
+      js("[...document.querySelectorAll('[data-how]')].map(b=>b.textContent).join()") == "Do it,Show me,Preview,Ask"
       and js("document.querySelectorAll('[data-work]').length") == 3)
 pump(1.5)
 kris.window.grab().save(str(shots / "off_home.png"))
@@ -165,6 +165,74 @@ until(lambda: not kris.aura.isVisible(), 5)       # let the last task's glow fad
 start(Script(("get_screen", {}), delay=0.8), "look at this")
 check("glow: stays off when switched off", not until(kris.aura.isVisible, 1.5))
 until(done)
+
+# Talking: a pretend microphone and silent speech, the rest is real
+class Mic:
+    def __init__(self): self.on = False
+    def start(self, device=""): self.on = True
+    def stop(self):
+        self.on = False
+        return voice.wav(bytes([0, 40]) * 16000), 1.0
+
+def speak_into_it():
+    for level in [0.005] * 3 + [0.5] * 8 + [0.005] * 20:
+        if not kris.recorder.on:
+            break
+        kris.send({"type": "level", "value": level})
+        pump(0.02)
+
+kris.recorder = Mic()
+said, words = [], ["press save", "what is this error?", "stop"]
+voice.speak = lambda key, text, **options: said.append(text) or len(text)
+voice.transcribe = lambda key, audio, **options: (words.pop(0), "en-IN")
+
+class Talker(Script):
+    vision_model = ""
+
+    def answer(self, question, screen, rule=""):
+        return "It says the disk is full."
+
+talker = Talker(("get_screen", {}), ("click", {"element_id": 2}), ("finish", {"summary": "Saved it."}))
+kris.provider = lambda: talker
+js("window.kris.show('home'); document.querySelector('[data-how=do]').click()")
+events.clear()
+kris.platform.did.clear()
+js("document.getElementById('talk').click()")
+check("talk: the microphone opens and the pill says so", until(lambda: kris.recorder.on, 3) and "Listening" in (js("document.getElementById('pilltext').innerText") or ""))
+check("talk: a stop button shows while it listens", js("getComputedStyle(document.querySelector('#pill .tool.stop')).display") != "none")
+kris.window.grab().save(str(shots / "off_talk.png"))
+speak_into_it()
+until(lambda: "Saved it." in said, 15)
+check("talk: does the task and says the result aloud", kris.platform.did == [("click", "Save")] and "Saved it." in said, str((kris.platform.did, said)))
+check("talk: then listens again", until(lambda: kris.recorder.on, 5))
+speak_into_it()
+check("talk: a question about the screen is answered aloud", until(lambda: any("disk is full" in s for s in said), 10), str(said))
+check("talk: and listens once more", until(lambda: kris.recorder.on, 5))
+speak_into_it()
+check("talk: saying stop ends it", until(lambda: not kris.talk.on and not kris.recorder.on, 8) and "Okay." in said, str(said))
+
+# a question is asked aloud and answered aloud
+words.append("Ravi")
+said.clear()
+asker = Script(("ask_user", {"question": "What name should I use?"}), ("finish", {"summary": "Used it."}))
+kris.provider = lambda: asker
+events.clear()
+js("window.kris.show('home'); window.kris.start('fill the name', true)")
+check("voice task: the question is spoken and the microphone opens", until(lambda: kris.recorder.on, 10) and "What name should I use?" in said, str(said))
+speak_into_it()
+check("voice task: the spoken answer reaches Kris", until(done, 10) and done()["status"] == "done", str(done()))
+
+# an approval is never given by voice
+risky = Script(("get_screen", {}), ("click", {"element_id": 1}), delay=0.2)
+kris.platform.snapshot = lambda: Snapshot("Practice", [Element(1, "button", "Delete all", "", False, (230, 250, 120, 30), object())])
+kris.provider = lambda: risky
+events.clear()
+js("window.kris.show('home'); window.kris.start('tidy up', true)")
+until(lambda: any(e["type"] == "approval" for e in events), 10)
+pump(1.0)
+check("approval: the microphone stays off", not kris.recorder.on)
+js("document.getElementById('no')?.click()")
+until(done, 10)
 
 print(f"\n{sum(results.values())}/{len(results)} passed")
 sys.exit(0 if all(results.values()) else 1)

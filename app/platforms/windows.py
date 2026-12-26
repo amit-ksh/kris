@@ -9,7 +9,7 @@ from ctypes import wintypes
 
 import uiautomation as auto
 
-from ..safety import pick_app
+from ..safety import dictation, pick_app
 from . import keys
 from .base import Element, Platform, PlatformError, Snapshot, tidy
 
@@ -74,6 +74,15 @@ class BITMAPINFOHEADER(ctypes.Structure):
 
 def same_text(a, b) -> bool:
     return (a or "").replace("\r\n", "\n").replace("\r", "\n") == b.replace("\r\n", "\n")
+
+def modifiers_released(limit: float = 3.0) -> bool:
+    """A shortcut still held down would turn typed letters into commands."""
+    end = time.time() + limit
+    while any(user32.GetAsyncKeyState(key) & 0x8000 for key in (0x10, 0x11, 0x12, 0x5B, 0x5C)):
+        if time.time() > end:
+            return False
+        time.sleep(0.03)
+    return True
 
 def grab_window(hwnd):
     """Ask the window to draw itself (PrintWindow) into our own bitmap."""
@@ -276,6 +285,33 @@ class Windows(Platform):
 
     def bring_to_front(self):
         self._focus()
+
+    def typing_spot(self):
+        """The text box you are in, if it is one dictation may type into."""
+        hwnd = user32.GetForegroundWindow()
+        if not hwnd or pid_of(hwnd) == os.getpid():
+            return None, "Click in a text box in another app first."
+        kind = ctypes.create_unicode_buffer(256)
+        user32.GetClassNameW(hwnd, kind, 256)
+        shell = kind.value in ("ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS", "mintty", "PuTTY")
+        try:
+            control = auto.GetFocusedControl()
+            password = bool(control.GetPropertyValue(auto.PropertyId.IsPasswordProperty))
+            pattern = control.GetPattern(auto.PatternId.ValuePattern)
+            editable = (control.ControlTypeName in ("EditControl", "ComboBoxControl", "DocumentControl", "DataItemControl")
+                        and not (pattern and pattern.IsReadOnly))
+            why = dictation(self._title(hwnd) + (" [terminal]" if shell else ""), control.Name or "", password, editable)
+        except Exception:           # if the box cannot be inspected, it cannot be trusted
+            return None, "I could not check that box, so I did not type."
+        return (None, why) if why else (hwnd, "")
+
+    def dictate(self, spot, text: str):
+        if not modifiers_released():
+            raise PlatformError("A shortcut key stayed down, so I did not type.")
+        now, why = self.typing_spot()           # they may have moved since they started speaking
+        if now != spot:
+            raise PlatformError(why or "You moved to another window, so I did not type.")
+        keys.type_text(text)
 
     def selected_text(self):
         """Read through accessibility, never by copying, so nothing on the clipboard changes."""

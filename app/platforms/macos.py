@@ -9,6 +9,7 @@ from AppKit import NSWorkspace
 from ApplicationServices import (AXUIElementCopyAttributeValue, AXUIElementCreateApplication, AXUIElementPerformAction,
                                  AXUIElementSetAttributeValue, AXValueGetValue, kAXValueCGPointType, kAXValueCGSizeType)
 
+from ..safety import dictation
 from . import keys
 from .base import Element, Platform, PlatformError, Snapshot
 
@@ -66,6 +67,27 @@ class Mac(Platform):
 
     def bring_to_front(self):
         self._focus()
+
+    def typing_spot(self):
+        app = NSWorkspace.sharedWorkspace().frontmostApplication()
+        if not app or app.processIdentifier() == os.getpid():
+            return None, "Click in a text box in another app first."
+        focused = attr(AXUIElementCreateApplication(app.processIdentifier()), "AXFocusedUIElement")
+        if not focused:
+            return None, "Click in a text box first, then hold the shortcut."
+        name = str(app.localizedName())
+        label = str(attr(focused, "AXTitle") or attr(focused, "AXDescription") or "")
+        why = dictation(name + (" [terminal]" if name in ("Terminal", "iTerm2") else ""), label,
+                        attr(focused, "AXSubrole") == "AXSecureTextField",
+                        attr(focused, "AXRole") in ("AXTextField", "AXTextArea", "AXComboBox"))
+        return (None, why) if why else (app.processIdentifier(), "")
+
+    def dictate(self, spot, text):
+        time.sleep(0.4)                     # let the shortcut keys come up
+        now, why = self.typing_spot()
+        if now != spot:
+            raise PlatformError(why or "You moved to another window, so I did not type.")
+        keys.type_text(text)
 
     def selected_text(self):
         app = NSWorkspace.sharedWorkspace().frontmostApplication()

@@ -32,6 +32,8 @@ DEFAULTS = {
     "work_mode": "auto",     # "auto", "watch" (show the pointer) or "background" (quiet, never comes forward)
     "hotkey": "<ctrl>+<alt>+k",
     "stop_hotkey": "<ctrl>+<alt>+.",
+    "dictate_hotkey": "<ctrl>+<alt>+d",    # hold, speak, and the words are typed where you are
+    "talk_hotkey": "<ctrl>+<alt>+t",       # start or end a spoken conversation
 }
 
 class Settings:

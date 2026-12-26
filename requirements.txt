@@ -6,6 +6,7 @@ pynput>=1.7
 sounddevice>=0.5
 numpy>=2
 Pillow>=10
+cryptography>=44                     # the encrypted phone remote
 uiautomation>=2.0.20 ; sys_platform == "win32"
 pyobjc-framework-Cocoa>=10 ; sys_platform == "darwin"
 pyobjc-framework-Quartz>=10 ; sys_platform == "darwin"
