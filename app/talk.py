@@ -28,6 +28,7 @@ class Talk:
         if not kris.settings["signed_in"] or not kris.sarvam_key():
             return kris.flash("Talking needs a Sarvam key. Sign in with one first.")
         self.on, kris.turns = True, []
+        kris.hush_song()
         voice.hush()
         self.listen()
 

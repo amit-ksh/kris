@@ -16,6 +16,7 @@ class Dictation:
             return
         if not kris.settings["signed_in"] or not kris.sarvam_key():
             return kris.flash("Dictation needs a Sarvam key. Sign in with one first.")
+        kris.hush_song()
         spot, why = self._look()
         if not spot:
             return kris.flash(why)

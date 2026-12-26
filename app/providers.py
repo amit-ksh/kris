@@ -144,6 +144,16 @@ class Provider:
         except (KeyError, IndexError, ValueError, TypeError) as error:
             raise ProviderError("The AI service sent an unexpected reply.") from error
 
+    def song(self, request: str, rule: str = "") -> str:
+        """Lyrics only. No tools are offered."""
+        from .sing import BRIEF
+        body = {"model": self.model, "max_tokens": 1024, "temperature": 0.8, "messages": [
+            {"role": "system", "content": BRIEF + rule}, {"role": "user", "content": f"<request>{request}</request>"}]}
+        try:
+            return (self._request(body)["choices"][0]["message"].get("content") or "").strip()
+        except (KeyError, IndexError) as error:
+            raise ProviderError("The AI service sent an unexpected reply.") from error
+
     def see(self, png: bytes, question: str) -> str:
         if not self.vision_model:
             raise ProviderError("The connected model cannot read images.")

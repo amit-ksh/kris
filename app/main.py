@@ -14,7 +14,7 @@ from PySide6.QtWebEngineCore import QWebEnginePage
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QSystemTrayIcon
 
-from . import cursor, demo, feather, hotkeys as keyboard_chords, local, safety, secrets, translate, voice
+from . import cursor, demo, feather, hotkeys as keyboard_chords, local, safety, secrets, sing, translate, voice
 from .agent import Agent
 from .commands import Shell, bad_folder
 from .config import Settings, data_dir
@@ -119,6 +119,9 @@ class Kris(QObject):
         self.remote = Remote(self)                # the phone
         self.board_open = False
         self.phone_task = ""                      # a task just sent from the phone
+        self.song = 0                             # which song is wanted; anything older is dropped
+        self.singing = False
+        self.play = self._play                    # tests replace this so nothing is heard
 
     # ----- helpers for voice -----
     def is_open(self) -> bool:
@@ -196,6 +199,8 @@ class Kris(QObject):
 
     def _on_main(self, event):
         kind = event["type"]
+        if kind == "song_made":
+            return self._song_made(event)
         if kind == "clone":
             return self.crew.handle(event["id"], event["event"])
         if kind == "remote":
@@ -535,6 +540,7 @@ class Kris(QObject):
             self.talk.stop()                        # holding the shortcut takes over from a conversation
         if self.holding or self.listening:
             return
+        self.hush_song()                            # never record Kris's own singing
         key = self.sarvam_key()
         if not self.settings["signed_in"] or not key:
             self.show()
@@ -908,6 +914,9 @@ class Kris(QObject):
         task = str(data.get("task", "")).strip()[:2000]
         if not task:
             return {"ok": False}
+        if sing.wants_song(task):
+            self.do_sing({"task": task})
+            return {"ok": True, "offered": True}
         routine = self.routines.task_for(task)
         if routine:
             task = routine["task"]
@@ -1060,6 +1069,78 @@ class Kris(QObject):
     def do_forget_document(self, data):
         self.documents.forget()
 
+    # ----- singing -----
+    def do_sing(self, data):
+        task = str(data.get("task", "")).strip()[:500]
+        if not task:
+            return
+        self.hush_song()
+        self.song += 1
+        number = self.song
+        self.singing = True
+        self._compact(False)
+        if self.window and not self.window.isVisible():
+            self._reveal()
+        self.publish({"type": "song", "state": "writing", "task": task})
+        key = self.sarvam_key()
+        if self.settings["signed_in"] in ("", "demo") or not key:
+            return self._on_main({"type": "song_made", "song": number, "error": "Singing needs a Sarvam key."})
+
+        def stale():
+            return number != self.song
+
+        def work():
+            try:
+                if self.settings["provider"] == "sarvam":
+                    self.usage.check("requests", "tokens")
+                lines, audio, starts = sing.make(self.provider(), key, task, voice.reply_rule(task), stopped=stale)
+                self.usage.add(tts_chars=sum(map(len, lines)))
+                self.send({"type": "song_made", "song": number, "lines": lines, "audio": audio, "starts": starts})
+            except (ProviderError, LimitReached) as error:
+                self.send({"type": "song_made", "song": number, "error": str(error)})
+            except Exception as error:
+                self.send({"type": "song_made", "song": number, "error": f"I lost the tune: {type(error).__name__}"})
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _play(self, audio, rate):
+        import sounddevice
+        sounddevice.play(audio, rate)
+
+    def _song_made(self, event):
+        number = event["song"]
+        if number != self.song:
+            return
+        if event.get("error") or event.get("audio") is None:
+            self.singing = False
+            self.publish({"type": "song", "state": "failed", "text": event.get("error") or "Stopped."})
+            return self.talk.on and self.talk.listen()
+        try:
+            self.play(event["audio"], sing.RATE)
+        except Exception:
+            self.send({"type": "notice", "text": "I could not play it: no speaker was found."})
+        self.publish({"type": "song", "state": "singing", "lines": event["lines"], "starts": event["starts"]})
+        QTimer.singleShot(int(len(event["audio"]) / sing.RATE * 1000) + 200, lambda: self._song_over(number))
+
+    def _song_over(self, number):
+        if number != self.song or not self.singing:
+            return
+        self.singing = False
+        self.publish({"type": "song", "state": "over"})
+        if self.talk.on:
+            self.talk.listen()
+
+    def hush_song(self):
+        """Stop singing, or stop making a song."""
+        if self.singing:
+            self.song += 1
+            self.singing = False
+            voice.hush()
+            self.publish({"type": "song", "state": "over"})
+
+    def do_stop_song(self, data):
+        self.hush_song()
+
     # ----- terminal commands -----
     def shell(self):
         return Shell(self.settings, self.files.roots)
@@ -1079,6 +1160,8 @@ class Kris(QObject):
         task = str(data.get("task", "")).strip()[:2000]
         if not task or not self.settings["signed_in"]:
             return
+        if sing.wants_song(task) and self.settings["signed_in"] != "demo":
+            return self.do_sing(data)                           # needs no computer control, so fine while busy
         if self.busy:
             return self.do_add_task({"task": task})
         demo_mode = self.settings["signed_in"] == "demo"
@@ -1188,6 +1271,7 @@ class Kris(QObject):
                 self._compact(True)
 
     def do_stop(self, data):
+        self.hush_song()
         if self.talk.on or self.talk.ear:
             self.talk.stop()
         if self.agent:

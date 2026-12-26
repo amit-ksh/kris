@@ -24,6 +24,7 @@ const COPIED=["Translate copied text","Whatever you last copied","globe","#14a38
 const DOCS=[{action:"document",name:"Read a document",sub:"Summarise or question a PDF, bill or photo",icon:"note",c:"#0a84ff"},
  {action:"document",fill:true,name:"Fill the form in front from a document",sub:"You check every value before it is typed",icon:"form",c:"#8b5cf6"}];
 let doc=null;             // the document being worked with
+let song=null,songTimers=[];
 let routines=[],offer=null,board={jobs:[],queued:[],limit:3};
 let text=null;            // the translation, explanation or plan being shown
 let how="do";             // do it, show me, or preview
@@ -53,7 +54,7 @@ function show(name){
   $("tabs").hidden=!S.signed_in;
   $("slot").innerHTML="";
   $("view").innerHTML=`<div class="view"></div>`;
-  ({welcome,home,run:drawRun,history,settings,text:drawText,doc:drawDoc,routines:drawRoutines,offer:drawOffer,board:drawBoard})[name]($("view").firstChild);
+  ({welcome,home,run:drawRun,history,settings,text:drawText,doc:drawDoc,routines:drawRoutines,offer:drawOffer,board:drawBoard,song:drawSong})[name]($("view").firstChild);
 }
 
 /* ---------- sign in ---------- */
@@ -151,6 +152,7 @@ function level(v){const bars=document.querySelectorAll("#wave i");bars.forEach((
 /* ---------- running ---------- */
 function start(task,spoken=false,scheduled=false){
   if(!task)return;
+  if(/\bsing\b|gaana|गाना|गीत/i.test(task)&&run&&!run.result)return call("sing",{task});
   if(run&&!run.result){                      // busy: a clone takes it
     if(how!=="do"&&!spoken)return toast("Finish or stop the running task first.");
     return call("add_task",{task}).then(r=>{if(!r.ok)toast("That could not be started.");else if(!r.offered)show("board")})}
@@ -267,6 +269,30 @@ function docEvent(ev){
   if(ev.type==="document_error"){doc.error=ev.text;doc.busy=false;doc.step=ev.during==="read"?"offer":"ready"}
   if(ev.type==="filled"){doc.step="ready";doc.answer=(ev.done.length?`Filled: ${ev.done.join(", ")}.`:"Nothing was filled.")+(ev.failed.length?`\nNot filled: ${ev.failed.join("; ")}`:"")+"\nCheck the form, then submit it yourself.";doc.speak=false}
   mark(ev.type==="document_error"?"":"done");show("doc");
+}
+
+/* ---------- singing ---------- */
+function drawSong(el){
+  if(!song)return home(el);
+  title(song.state==="writing"?"Writing a song…":song.state==="failed"?"No song":"Kris sings");
+  const busy=song.state==="writing"||song.state==="singing";
+  el.innerHTML=`${song.state==="writing"?`<span class="dots" aria-label="Writing"><i></i><i></i><i></i></span>`:song.state==="failed"?`<p class="error">✕ ${esc(song.text)}</p>`:""}
+    <div class="lyrics">${(song.lines||[]).map((l,i)=>`<p class="${i===song.at?"now":""}">${esc(l)}</p>`).join("")}</div>
+    <div class="actions">${busy?`<button class="b danger" id="hush">Stop</button>`:`<button class="b primary" id="again">Another one</button><button class="b" id="back">Done</button>`}</div>`;
+  if($("hush"))$("hush").onclick=()=>call("stop_song");
+  if($("again"))$("again").onclick=()=>call("sing",{task:song.task});
+  if($("back"))$("back").onclick=()=>{song=null;show(run&&!run.result?"run":"home")};
+}
+function songEvent(ev){
+  songTimers.forEach(clearTimeout);songTimers=[];
+  if(ev.state==="writing"){if(run?.result)run=null;song={task:ev.task,state:"writing",at:-1};mark("thinking");return show("song")}
+  if(!song)return;
+  song.state=ev.state;song.at=-1;
+  if(ev.state==="failed")song.text=ev.text;
+  if(ev.state==="singing"){song.lines=ev.lines;mark("listening");
+    ev.starts.forEach((t,i)=>songTimers.push(setTimeout(()=>{song.at=i;document.querySelectorAll(".lyrics p").forEach((p,k)=>p.classList.toggle("now",k===i))},t*1000)))}
+  else mark("");
+  if(view==="song")show("song");
 }
 
 /* ---------- clones ---------- */
@@ -417,6 +443,7 @@ function on(ev){
   if(ev.type==="text_result"){if(!text)return;text={...text,...ev,waiting:false};mark(ev.ok?"done":"");state(ev.ok?"Done":"Failed",ev.ok?"ok":"bad");if(view==="text")show("text");return}
   if(ev.type==="heard"){micOff();mark();state("Ready");
     if(ev.error)return toast(ev.error);if(!ev.text)return toast("I did not catch that. Try again.");const q=$("q");if(q)q.value=ev.text;if(run?.result)run=null;return start(ev.text,true)}
+  if(ev.type==="song"){if(ev.state==="writing"&&run&&!run.result&&!run.steps.length)run=null;return songEvent(ev)}
   if(ev.type==="asked"){run=null;text={action:"ask",task:ev.task,waiting:true};mark("thinking");show("text");return}
   if(ev.type==="answered"){if(run?.card?.id===ev.id){run.card=null;run.thinking=true;mark("thinking");live()}return}
   if(ev.type==="mic_cancelled"){micOff();mark();state("Ready");return}

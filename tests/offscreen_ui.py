@@ -453,5 +453,24 @@ check("commands: runs after you approve and shows what it printed", until(done, 
       and "42" in (js("document.querySelector('.output')?.innerText") or ""), js("document.querySelector('.output')?.innerText"))
 settings.update({"terminal": False})
 
+# Singing: the song is made for us and nothing is heard
+import numpy
+from app import sing
+played = []
+kris.play = lambda audio, rate: played.append(len(audio) / rate)
+sing.make = lambda provider, key, task, rule="", **kw: (["Clouds are grey", "Rain will stay"], numpy.zeros(int(sing.RATE * 2.5), dtype=numpy.int16), [0.2, 1.2])
+kris.platform.did.clear()
+events.clear()
+js("window.kris.show('home'); window.kris.start('sing a song about rain')")
+check("song: the words show and it plays, touching nothing", until(lambda: "Rain will stay" in (js("document.getElementById('view').innerText") or ""), 8)
+      and played == [2.5] and not kris.platform.did)
+check("song: the line being sung is lit", until(lambda: js("document.querySelector('.lyrics p.now')?.textContent") == "Rain will stay", 6))
+kris.window.grab().save(str(shots / "off_song.png"))
+check("song: ends by itself", until(lambda: js("!!document.getElementById('again')"), 8) and not kris.singing)
+js("document.getElementById('again').click()")
+until(lambda: js("!!document.getElementById('hush')"), 5)
+js("document.getElementById('hush').click()")
+check("song: Stop stops it", until(lambda: not kris.singing and js("!!document.getElementById('again')"), 5))
+
 print(f"\n{sum(results.values())}/{len(results)} passed")
 sys.exit(0 if all(results.values()) else 1)
