@@ -136,7 +136,7 @@ check("preview: Do it then does the task", kris.platform.did == [("click", "Save
 script = start(Script(), "calculator kholo")
 until(done)
 check("local command: done without asking the model",
-      script.asked == 0 and kris.platform.did == [("open", "calculator")] and done()["summary"] == "Calculator khol diya.",
+      script.asked == 0 and kris.platform.did == [("open", "calculator")] and done()["summary"] == "Maine Calculator khol diya.",
       f"model asked {script.asked} times, {done() and done()['summary']}")
 
 # Screen effects
@@ -268,7 +268,7 @@ check("form: shows each value before filling", until(lambda: js("!!document.getE
       and js("document.querySelector('[data-val]').value") == "Meera Example")
 kris.window.grab().save(str(shots / "off_fill.png"))
 js("document.getElementById('go').click()")
-check("form: fills the ticked box and never submits", until(lambda: "Filled: Name" in (js("document.querySelector('.answer')?.innerText") or ""), 10)
+check("form: fills the ticked box and never submits", until(lambda: "I filled: Name" in (js("document.querySelector('.answer')?.innerText") or ""), 10)
       and kris.platform.did == [("type", "Meera Example")], str(kris.platform.did))
 
 # Routines and schedules

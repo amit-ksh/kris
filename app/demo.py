@@ -35,5 +35,5 @@ class DemoProvider:
         elif self.turn == 3 and not declined:
             name, args = "list_files", {"folder": "downloads"}
         else:
-            name, args = "finish", {"summary": "Okay, nothing was moved." if declined else "Done. 8 sample files sorted into 4 folders. (Demo)"}
+            name, args = "finish", {"summary": "Okay, I did not move anything." if declined else "Done. I sorted 8 sample files into 4 folders. (Demo)"}
         return {"content": "", "tool_calls": [{"id": f"demo{self.turn}", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}]}

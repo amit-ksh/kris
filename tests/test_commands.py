@@ -120,10 +120,10 @@ class RealRuns(unittest.TestCase):
 
     def test_stop_and_the_time_limit_end_it(self):
         (self.folder / "slow.py").write_text("import time; print('start', flush=True); time.sleep(30)", encoding="utf-8")
-        self.assertIn("Stopped after 2 seconds", self.shell.run(f"{self.name} slow.py", limit=2))
+        self.assertIn("I stopped it after 2 seconds", self.shell.run(f"{self.name} slow.py", limit=2))
         stop = threading.Event()
         threading.Timer(0.5, stop.set).start()
-        self.assertIn("Stopped by you", self.shell.run(f"{self.name} slow.py", stopped=stop.is_set))
+        self.assertIn("You stopped it", self.shell.run(f"{self.name} slow.py", stopped=stop.is_set))
 
     def test_a_program_planted_in_your_folder_is_not_used(self):
         planted = self.folder / ("git.exe" if sys.platform == "win32" else "git")

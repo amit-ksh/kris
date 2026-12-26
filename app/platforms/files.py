@@ -46,7 +46,7 @@ class Files:
         for root in self.roots.values():
             if path == root.resolve() or root.resolve() in path.parents:
                 return path
-        raise FileError("Kris only works inside your Downloads, Documents, Desktop, Pictures, Videos and Music folders.")
+        raise FileError("I only work inside your Downloads, Documents, Desktop, Pictures, Videos and Music folders.")
 
     def listing(self, folder: str) -> str:
         path = self.resolve(folder)
@@ -68,7 +68,7 @@ class Files:
             if target.is_dir():
                 target = target / source.name
             if target.exists() or target in [t for _, t in plan]:
-                raise FileError(f"{target.name} already exists. Nothing was moved.")
+                raise FileError(f"{target.name} already exists, so I did not move anything.")
             plan.append((source, target))
         done = []
         for source, target in plan:
@@ -85,7 +85,7 @@ class Files:
                 shutil.move(str(target), str(source))
                 count += 1
         self.undo_log = []
-        return f"Put back {count} item(s)."
+        return f"I put back {count} item(s)."
 
     def delete(self, paths: list) -> str:
         if self.trash is None:

@@ -131,7 +131,9 @@ def reply_rule(text: str) -> str:
         else:
             rule = ("Answer in the same language and script as the user's words. If they wrote English, "
                     "answer in plain English with no Hindi words.")
-    return ("\nLanguage: " + rule + " This is for your summaries and questions. Text you type into apps follows what the task asks for.")
+    return ("\nLanguage: " + rule + " This is for your summaries and questions. In them, speak as yourself in the first person, as in "
+            "\"I opened it\", \"maine kar diya\" or \"मैंने कर दिया\": never call yourself Kris or the assistant. Text you "
+            "type into apps follows what the task asks for.")
 
 def language_of(text: str) -> str:
     for block, code in SCRIPTS:

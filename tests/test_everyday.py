@@ -75,6 +75,22 @@ class Words(unittest.TestCase):
                      "open the report on youtube strategy.pdf", "pause and think about my form", "next, open notepad"):
             self.assertIsNone(everyday.request(task), task)
 
+    def test_replies_are_in_the_first_person_and_in_your_language(self):
+        for task, said in (("volume up", "I turned the volume up."), ("awaaz kam karo", "Maine awaaz kam kar di."),
+                           ("आवाज़ बढ़ाओ", "मैंने आवाज़ बढ़ा दी।"), ("youtube pe bhajan chalao", "Maine YouTube par bhajan chala diya."),
+                           ("open gmail", "I opened Gmail.")):
+            self.assertEqual(everyday.request(task)[3], said, task)
+        self.assertEqual(local.drawing_steps("paint mein ek ghar banao", "Desktop", None).reply, "Maine ek ghar bana diya.")
+
+    def test_no_reply_speaks_of_me_by_name(self):
+        for tool, args, element, window in (("open_app", {"name": "cmd"}, None, ""), ("type_text", {"text": "x"}, None, "a [terminal]"),
+                                            ("draw", {}, None, "x [files]"), ("open_website", {"url": "http://x"}, None, ""),
+                                            ("open_file", {"path": "a.exe"}, None, ""), ("run_command", {}, None, "")):
+            reason = safety.check(tool, args, element, window)[1]
+            self.assertNotIn("Kris", reason, tool)
+        for lines in everyday.DONE.values():
+            self.assertFalse(any("Kris" in line for line in lines))
+
     def test_a_youtube_song_is_played_not_sung(self):
         self.assertFalse(sing.wants_song("youtube pe gaana sunao"))
         self.assertTrue(sing.wants_song("ek gaana sunao"))
@@ -95,7 +111,7 @@ class Acting(unittest.TestCase):
         computer = Computer()
         asked, summary = run("play lofi on youtube", local.everyday_steps("play lofi on youtube", None), computer)
         self.assertEqual((asked, computer.did), ([], [("play", "https://www.youtube.com/results?search_query=lofi")]))
-        self.assertIn("Playing lofi", summary)
+        self.assertIn("I am playing lofi", summary)
 
         class Model:
             def __init__(self):

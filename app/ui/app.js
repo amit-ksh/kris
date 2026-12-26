@@ -62,7 +62,7 @@ function welcome(el,mode="choose",error=""){
   title("");
   const opt=(m,i,c,t,s)=>`<button class="item" data-way="${m}">${ico(i,c)}<span class="t">${t}<small>${s}</small></span><span class="chev"></span></button>`;
   let head="",body="";
-  if(mode==="choose"){head=`<h2>Welcome to Kris</h2><p class="sub">How would you like to start?</p>`;body=`<div class="box stagger">
+  if(mode==="choose"){head=`<h2>Hi, I am Kris</h2><p class="sub">How would you like to start?</p>`;body=`<div class="box stagger">
     ${opt("key","key","#14a38c","Use my Sarvam API key","Recommended. Stored in your system keychain")}
     ${S.env_key?opt("env","term","#0a84ff","Use SARVAM_API_KEY","Found in your environment or .env file"):""}
     ${opt("custom","plug","#a259e6","Connect my own agent","Any OpenAI-compatible model, local or hosted")}
@@ -92,14 +92,14 @@ let pending=null;
 /* ---------- ask ---------- */
 let sel=-1,rows=[];
 function home(el){
-  $("slot").innerHTML=`<input id="q" placeholder="Ask Kris anything…" autocomplete="off" aria-label="Task" spellcheck="false">
+  $("slot").innerHTML=`<input id="q" placeholder="Ask me anything…" autocomplete="off" aria-label="Task" spellcheck="false">
     <button class="icbtn" id="mic" aria-label="Speak your task" title="${S.voice?"Speak (click again when done)":"Voice needs a Sarvam key"}" ${S.voice?"":"disabled"}>${svg("mic")}</button>
     <button class="icbtn" id="talk" aria-label="Talk with Kris" title="${S.voice?"Talk with Kris (Ctrl Alt T)":"Voice needs a Sarvam key"}" ${S.voice?"":"disabled"}>${svg("wave")}</button>`;
   $("talk").onclick=()=>call("talk");
   const picked=S.selection||"",lang=()=>S.settings.translate_to;
   const options=Object.entries(S.languages||{}).map(([code,name])=>`<option value="${esc(code)}" ${code===lang()?"selected":""}>${esc(name)}</option>`).join("");
   const modes=[["auto","Auto","Pointer only when visible"],["watch","Watch","Always show the pointer"],["background","Background","Quiet, reports in the corner"]];
-  const hows=[["do","Do it","Kris does the task"],["guide","Show me","Kris points, you do it"],["preview","Preview","Plan only, nothing is touched"],["ask","Ask","A question about the window"]];
+  const hows=[["do","Do it","I do the task"],["guide","Show me","I point, you do it"],["preview","Preview","Plan only, nothing is touched"],["ask","Ask","A question about the window"]];
   const practice=S.signed_in==="demo";if(practice)how="do";
   const hint=()=>how==="do"?modes.find(x=>x[0]===S.settings.work_mode)?.[2]||"":hows.find(x=>x[0]===how)[2];
   const pills=(list,attr,on)=>list.map(([v,n,d])=>`<button role="radio" data-${attr}="${v}" aria-checked="${on===v}" title="${d}">${n}</button>`).join("");
@@ -121,7 +121,7 @@ function home(el){
       const matching=about.filter(r=>(r.name+r.sub).toLowerCase().includes(s));
       const saved=routines.filter(r=>r.name.toLowerCase().includes(s)).map(r=>({task:r.task,name:r.name,sub:"Routine · "+r.task,icon:"spark",c:"#f08c00"}));
       rows=picked?(typed?matching.concat(rows):matching):saved.concat(rows,matching);
-      if(typed){rows.unshift({task:typed,name:typed,sub:"Ask Kris",icon:"play",c:"#14a38c"});sel=0}
+      if(typed){rows.unshift({task:typed,name:typed,sub:"Ask me",icon:"play",c:"#14a38c"});sel=0}
       else sel=picked?0:-1;                         // an empty Enter never starts a task; reading your selection is safe
       $("heading").textContent=typed?"Top hit":picked?"Selected text":"Suggestions"}
     $("list").innerHTML=`<div class="hl" id="hl"></div>`+rows.map((r,i)=>`<button class="item" style="--i:${i}">${ico(r.icon,r.c)}<span class="t">${esc(r.name)}<small>${esc(r.sub)}</small></span><kbd class="enter" hidden>↵</kbd></button>`).join("");
@@ -142,7 +142,7 @@ function home(el){
     el.querySelectorAll("[data-work]").forEach(x=>x.setAttribute("aria-checked",x===b));
     S=await call("settings",{values:{work_mode:b.dataset.work}});$("modehint").textContent=hint();q.focus()});
   el.querySelectorAll("[data-how]").forEach(b=>b.onclick=()=>{how=b.dataset.how;
-    el.querySelectorAll("[data-how]").forEach(x=>x.setAttribute("aria-checked",x===b));$("workgrp").hidden=how!=="do";$("modehint").textContent=hint();q.placeholder=how==="ask"?"Ask about the window in front…":"Ask Kris anything…";q.focus()});
+    el.querySelectorAll("[data-how]").forEach(x=>x.setAttribute("aria-checked",x===b));$("workgrp").hidden=how!=="do";$("modehint").textContent=hint();q.placeholder=how==="ask"?"Ask about the window in front…":"Ask me anything…";q.focus()});
   if($("viewtasks"))$("viewtasks").onclick=()=>show(board.jobs.length||board.queued.length?"board":"run");
   $("list").classList.add("stagger");draw();q.focus();
   call("routines").then(r=>{if(r&&view==="home"&&r.routines.length!==routines.length){routines=r.routines;draw()}else if(r)routines=r.routines});
@@ -155,7 +155,7 @@ function start(task,spoken=false,scheduled=false){
   if(/\bsing\b|gaana|गाना|गीत/i.test(task)&&run&&!run.result)return call("sing",{task});
   if(run&&!run.result){                      // busy: a clone takes it
     if(how!=="do"&&!spoken)return toast("Finish or stop the running task first.");
-    return call("add_task",{task}).then(r=>{if(!r.ok)toast("That could not be started.");else if(!r.offered)show("board")})}
+    return call("add_task",{task}).then(r=>{if(!r.ok)toast("I could not start that.");else if(!r.offered)show("board")})}
   const way=spoken&&how==="preview"?"do":how;       // something said aloud is meant to happen
   if((way==="preview"||way==="ask")&&S.signed_in!=="demo")return look(way,task);
   run={task,steps:[],notes:[],card:null,result:null,thinking:true,undo:false};mark("thinking");state("Working","busy");$("pilltext").textContent="Thinking…";$("pillsub").textContent=task;
@@ -167,7 +167,7 @@ function drawRun(el){
   if(!run)return home(el);
   title(run.result?"Finished":"Working on it");
   el.innerHTML=`<div class="task">${ico("play","#14a38c")}<span class="t">${esc(run.task)}${run.notes.map(n=>`<small>+ ${esc(n)}</small>`).join("")}</span>${run.result?"":`<button class="b sm" id="more">Add a task</button><button class="b sm danger" id="stop">Stop</button>`}</div><ul class="trail" id="trail"></ul><div id="live"></div>
-    ${run.result?"":`<form class="note" id="noteform"><input class="field" id="note" autocomplete="off" aria-label="Correct or add something" placeholder="Correct or add something while Kris works…"><button class="b sm">Send</button></form>`}`;
+    ${run.result?"":`<form class="note" id="noteform"><input class="field" id="note" autocomplete="off" aria-label="Correct or add something" placeholder="Correct or add something while I work…"><button class="b sm">Send</button></form>`}`;
   run.steps.forEach((s,i)=>step(i,s));live();
   const s=$("stop");if(s)s.onclick=()=>call("stop");
   if($("more"))$("more").onclick=()=>show("home");
@@ -243,9 +243,9 @@ function drawDoc(el){
   if(doc.step==="planning"){el.innerHTML=`<p class="group">Looking at the form…</p>${dots}`;return}
   if(doc.step==="filling"){el.innerHTML=`<p class="group">Filling…</p>${dots}`;return}
   if(doc.step==="plan"){
-    el.innerHTML=`<p class="group">${esc(doc.window)}</p>${doc.rows.length?`<div class="box">${doc.rows.map((r,i)=>`<label class="set fillrow"><input type="checkbox" data-on="${i}" ${r.on?"checked":""}><span class="t">${esc(r.field)}${r.note?`<small class="warn">${esc(r.note)}</small>`:""}</span><input class="field" data-val="${i}" value="${esc(r.value)}" aria-label="${esc(r.field)}"></label>`).join("")}</div>`:`<p class="pad">Nothing in this form can be filled from the document.</p>`}
+    el.innerHTML=`<p class="group">${esc(doc.window)}</p>${doc.rows.length?`<div class="box">${doc.rows.map((r,i)=>`<label class="set fillrow"><input type="checkbox" data-on="${i}" ${r.on?"checked":""}><span class="t">${esc(r.field)}${r.note?`<small class="warn">${esc(r.note)}</small>`:""}</span><input class="field" data-val="${i}" value="${esc(r.value)}" aria-label="${esc(r.field)}"></label>`).join("")}</div>`:`<p class="pad">I cannot fill anything in this form from the document.</p>`}
       ${doc.left.length?`<p class="group">Left for you</p><ul class="left">${doc.left.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:""}
-      <p class="below">Kris only types. It does not press Submit.</p><div class="actions">${doc.rows.length?`<button class="b primary" id="go">Fill the ticked boxes</button>`:""}<button class="b" id="no">Back</button></div>`;
+      <p class="below">I only type. I do not press Submit.</p><div class="actions">${doc.rows.length?`<button class="b primary" id="go">Fill the ticked boxes</button>`:""}<button class="b" id="no">Back</button></div>`;
     $("no").onclick=()=>{doc.step="ready";show("doc")};
     if($("go"))$("go").onclick=()=>{const rows=doc.rows.map((r,i)=>({id:r.id,value:el.querySelector(`[data-val="${i}"]`).value,on:el.querySelector(`[data-on="${i}"]`).checked})).filter(r=>r.on);
       doc.step="filling";call("fill",{rows});show("doc")};return}
@@ -267,14 +267,14 @@ function docEvent(ev){
   if(ev.type==="document_answer")Object.assign(doc,{busy:false,answer:ev.text,speak:ev.speak});
   if(ev.type==="fill_plan")Object.assign(doc,{step:"plan",window:ev.window,rows:ev.rows,left:ev.left});
   if(ev.type==="document_error"){doc.error=ev.text;doc.busy=false;doc.step=ev.during==="read"?"offer":"ready"}
-  if(ev.type==="filled"){doc.step="ready";doc.answer=(ev.done.length?`Filled: ${ev.done.join(", ")}.`:"Nothing was filled.")+(ev.failed.length?`\nNot filled: ${ev.failed.join("; ")}`:"")+"\nCheck the form, then submit it yourself.";doc.speak=false}
+  if(ev.type==="filled"){doc.step="ready";doc.answer=(ev.done.length?`I filled: ${ev.done.join(", ")}.`:"I did not fill anything.")+(ev.failed.length?`\nI could not fill: ${ev.failed.join("; ")}`:"")+"\nCheck the form, then submit it yourself.";doc.speak=false}
   mark(ev.type==="document_error"?"":"done");show("doc");
 }
 
 /* ---------- singing ---------- */
 function drawSong(el){
   if(!song)return home(el);
-  title(song.state==="writing"?"Writing a song…":song.state==="failed"?"No song":"Kris sings");
+  title(song.state==="writing"?"Writing a song…":song.state==="failed"?"No song":"I am singing");
   const busy=song.state==="writing"||song.state==="singing";
   el.innerHTML=`${song.state==="writing"?`<span class="dots" aria-label="Writing"><i></i><i></i><i></i></span>`:song.state==="failed"?`<p class="error">✕ ${esc(song.text)}</p>`:""}
     <div class="lyrics">${(song.lines||[]).map((l,i)=>`<p class="${i===song.at?"now":""}">${esc(l)}</p>`).join("")}</div>
@@ -303,7 +303,7 @@ function drawBoard(el){
   title("Tasks");
   if(!$("bcard")){
     el.innerHTML=`<div id="bcard"></div><div id="blist"></div><form class="note" id="addform"><input class="field" id="addtask" autocomplete="off" aria-label="Another task" placeholder="Another task… up to ${board.limit} run at once"><button class="b sm primary">Add</button></form><div id="bacts" class="actions"></div>`;
-    $("addform").onsubmit=async e=>{e.preventDefault();const task=$("addtask").value.trim();if(!task)return;$("addtask").value="";const r=await call("add_task",{task});if(!r.ok)toast("That could not be started.")};
+    $("addform").onsubmit=async e=>{e.preventDefault();const task=$("addtask").value.trim();if(!task)return;$("addtask").value="";const r=await call("add_task",{task});if(!r.ok)toast("I could not start that.")};
     el.onclick=async e=>{const t=e.target.closest("button");if(!t)return;const d=t.dataset;
       if(t.id==="byes"||t.id==="bno")return boardReply(t.id==="byes");
       if(t.id==="stopall")return call("stop_all");
@@ -335,7 +335,7 @@ async function drawRoutines(el){
   el.innerHTML=`<p class="group">Saved routines</p>${data.routines.length?`<div class="box">${data.routines.map((r,i)=>`<div class="set rrow"><span class="t">${esc(r.name)}<small>${esc(r.task)}</small></span><button class="b sm primary" data-run="${i}">Run</button><button class="b sm" data-when="${i}">Schedule</button><button class="b sm" data-drop="${i}">Delete</button></div>`).join("")}</div>`:`<p class="below">Open a task in History and choose Save as routine. Then type or say its name to run it.</p>`}
     <div id="whenbox"></div>
     <p class="group">Scheduled</p>${data.schedules.length?`<div class="box">${data.schedules.map((s,i)=>`<div class="set rrow"><span class="t">${esc(s.task)}<small>${esc(s.when)}${s.kind==="reminder"?" · reminder":""}</small></span><button class="sw" role="switch" data-on="${i}" aria-checked="${s.on}" aria-label="Schedule on"></button><button class="b sm" data-gone="${i}">Delete</button></div>`).join("")}</div>`:`<p class="below">Try “clean up Downloads every Friday at 6pm” or “remind me to call home in 20 minutes”.</p>`}
-    <p class="below">Schedules run only while Kris is running. A missed one is reported, not run late.</p>`;
+    <p class="below">Schedules run only while I am running. A missed one is reported, not run late.</p>`;
   el.onclick=async e=>{const t=e.target.closest("button");if(!t)return;const d=t.dataset;
     if(d.run!==undefined){how="do";return start(data.routines[+d.run].task)}
     if(d.drop!==undefined){await call("forget_routine",{name:data.routines[+d.drop].name});return show("routines")}
@@ -348,7 +348,7 @@ function drawOffer(el){
   if(!offer)return home(el);
   title(offer.kind==="reminder"?"Set a reminder?":"Schedule this?");
   el.innerHTML=`<div class="card"><div class="head">${ico("note","#0a84ff")}<h3>${esc(offer.task)}</h3></div><p class="pad">${esc(offer.when)}</p>
-    <p class="pad below">${offer.kind==="reminder"?"Kris shows a notification then.":"Risky steps will wait for your OK."} Kris must be running.</p>
+    <p class="pad below">${offer.kind==="reminder"?"I will show a notification then.":"Risky steps will wait for your OK."} I need to be running.</p>
     <div class="two"><button class="b" id="no">Cancel</button><button class="b primary" id="yes">${offer.kind==="reminder"?"Remind me":"Schedule"}</button></div></div>`;
   $("no").onclick=()=>{offer=null;show("home")};
   $("yes").onclick=async()=>{await call("confirm_schedule");offer=null;toast("Saved");show("routines")};$("yes").focus();
@@ -394,11 +394,11 @@ function settings(el){
     <div class="set"><span class="t">Appearance</span><div class="seg"><i class="thumb" style="transform:translateX(${picked*100}%)"></i>${[["auto","Auto"],["day","Light"],["night","Dark"]].map(([v,n])=>`<button data-theme="${v}">${n}</button>`).join("")}</div></div>
     <div class="set"><span class="t">Microphone</span><select class="field" id="micpick" style="width:250px" aria-label="Microphone"><option value="">System default</option>${(S.microphones||[]).map(n=>`<option value="${esc(n)}" ${n===s.microphone?"selected":""}>${esc(n)}</option>`).join("")}</select></div>
     <div class="set"><span class="t">Translate into</span><select class="field" id="langpick" style="width:250px" aria-label="Translate into">${Object.entries(S.languages||{}).map(([code,name])=>`<option value="${esc(code)}" ${code===s.translate_to?"selected":""}>${esc(name)}</option>`).join("")}</select></div>
-    <div class="set"><span class="t">Steps per task<small>Kris gives up after this many actions</small></span><input class="field num" type="number" min="1" max="60" data-limit="steps" value="${l.steps}" aria-label="Steps per task"></div></div>
+    <div class="set"><span class="t">Steps per task<small>I give up after this many actions</small></span><input class="field num" type="number" min="1" max="60" data-limit="steps" value="${l.steps}" aria-label="Steps per task"></div></div>
     <p class="group">Behaviour</p><div class="box">
-    ${sw("glow","Screen glow","A light round the edges while Kris works")}${sw("speak","Spoken replies","Kris reads the result aloud (uses Sarvam)")}${sw("ask_moves","Ask before moving files","Sending and deleting always ask")}${sw("vision","Allow screenshots","Used only when the screen text is not enough")}${sw("history","Keep history","On this computer only")}</div>
+    ${sw("glow","Screen glow","A light round the edges while I work")}${sw("speak","Spoken replies","I read the result aloud (uses Sarvam)")}${sw("ask_moves","Ask before moving files","Sending and deleting always ask")}${sw("vision","Allow screenshots","Used only when the screen text is not enough")}${sw("history","Keep history","On this computer only")}</div>
     <p class="group">Terminal</p><div class="box">
-    ${sw("terminal","Let Kris run commands","Developer tools only, such as git, Python and npm. Off unless you turn it on")}
+    ${sw("terminal","Let me run commands","Developer tools only, such as git, Python and npm. Off unless you turn it on")}
     ${s.terminal?`<div class="set"><span class="t">Commands run in<small class="select">${esc(S.terminal_folder)}</small></span><button class="b sm" id="termfolder">Change</button></div>`:""}</div>
     ${s.terminal?`<p class="below">Destructive and system commands are refused. Anything that changes something asks first. An approved script can do whatever your account can, so read what you approve. What a command prints goes to your AI provider.</p>`:""}
     <p class="group">Phone remote</p><div class="box" id="phonebox"></div>

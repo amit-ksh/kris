@@ -407,7 +407,7 @@ class Agent:
                 else:
                     summary = "I reached the step limit before finishing."
         except Stopped:
-            status, summary = "stopped", "Stopped. Nothing else was changed."
+            status, summary = "stopped", "I stopped. I did not change anything else."
         except (ProviderError, LimitReached, PlatformError) as error:
             summary = str(error)
         except Exception as error:      # never leave the UI spinning

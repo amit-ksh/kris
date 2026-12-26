@@ -705,7 +705,7 @@ class LocalCommands(unittest.TestCase):
         quick = local.Local(local.match("calculator kholo"), Model())
         self.assertEqual(quick.chat([], [])["tool_calls"][0]["function"]["name"], "open_app")
         done = quick.chat([{"role": "tool", "content": "Done: Opening calculator."}], [])
-        self.assertIn("Calculator khol diya.", json.loads(done["tool_calls"][0]["function"]["arguments"])["summary"])
+        self.assertIn("Maine Calculator khol diya.", json.loads(done["tool_calls"][0]["function"]["arguments"])["summary"])
         self.assertEqual(Model.asked, 0)
         lost = local.Local(local.match("open zzzz"), Model())
         lost.chat([], [])

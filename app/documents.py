@@ -27,7 +27,7 @@ FILL_REQUEST = re.compile(r"\bfill\b.{0,60}?\b(?:from|using|with)\b(?: my| the)?
 def check_file(path) -> pathlib.Path:
     path = pathlib.Path(path)
     if path.suffix.lower() not in (*SENT, *PLAIN):
-        raise ProviderError("Kris reads PDF, PNG, JPG, TIFF, Word (.docx) and plain text files.")
+        raise ProviderError("I can read PDF, PNG, JPG, TIFF, Word (.docx) and plain text files.")
     if not path.is_file():
         raise ProviderError("That file does not exist.")
     if path.stat().st_size > MAX_BYTES:
@@ -217,12 +217,12 @@ class Documents:
         def job():
             with kris.platform.thread():
                 if not kris.platform.window_title():
-                    raise PlatformError("Open the form first, then call Kris from it.")
+                    raise PlatformError("Open the form first, then call me from it.")
                 kris.send({"type": "scan", "rect": kris.platform.window_rect()})
                 seen = kris.platform.snapshot()
             window = kris.platform.window_title()
             if safety.SHELL_WINDOW.search(window) or safety.BANK_TITLE.search(window):
-                raise PlatformError("Kris does not fill forms in this kind of window.")
+                raise PlatformError("I do not fill forms in this kind of window.")
             kris.send({"type": "seen", "rects": [e.rect for e in seen.elements if e.rect]})
             rows, left = plan_form(kris.provider(), seen.elements, plain(text))
             self.form = (window, {e.id: e for e in seen.elements})

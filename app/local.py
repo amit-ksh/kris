@@ -24,10 +24,10 @@ PATTERNS = [
 ]
 UP = ("up", "upar", "uper", "ऊपर")
 REPLIES = {
-    "open_app": {"en": "Opened {0}.", "hinglish": "{0} khol diya.", "hi": "{0} खोल दिया।"},
-    "press_keys": {"en": "Pressed {0}.", "hinglish": "{0} daba diya.", "hi": "{0} दबा दिया।"},
-    "up": {"en": "Scrolled up.", "hinglish": "Upar scroll kar diya.", "hi": "ऊपर स्क्रॉल कर दिया।"},
-    "down": {"en": "Scrolled down.", "hinglish": "Neeche scroll kar diya.", "hi": "नीचे स्क्रॉल कर दिया।"},
+    "open_app": {"en": "I opened {0}.", "hinglish": "Maine {0} khol diya.", "hi": "मैंने {0} खोल दिया।"},
+    "press_keys": {"en": "I pressed {0}.", "hinglish": "Maine {0} daba diya.", "hi": "मैंने {0} दबा दिया।"},
+    "up": {"en": "I scrolled up.", "hinglish": "Maine upar scroll kar diya.", "hi": "मैंने ऊपर स्क्रॉल कर दिया।"},
+    "down": {"en": "I scrolled down.", "hinglish": "Maine neeche scroll kar diya.", "hi": "मैंने नीचे स्क्रॉल कर दिया।"},
 }
 DECLINED = {"en": "Okay, I did not do that.", "hinglish": "Theek hai, maine nahi kiya.", "hi": "ठीक है, मैंने ऐसा नहीं किया।"}
 GUIDE = re.compile(r"^\s*(show me how|guide me|teach me how)\b|\bkaise\b.*\b(sikhao|dikhao)\b|कैसे.*(सिखाओ|दिखाओ)", re.I)
@@ -100,12 +100,16 @@ def match(task: str):
         return tool, {"keys": keys}, language, REPLIES[tool][language].format(keys)
     return None
 
+COPY = {"en": "I saved a copy in {0}", "hinglish": "Maine iski copy {0} mein rakh di hai.", "hi": "मैंने इसकी कॉपी {0} में रख दी है।"}
+DREW = {"en": "I drew {0}.", "hinglish": "Maine {0} bana diya.", "hi": "मैंने {0} बना दिया।"}
+
 class Sequence:
     """A fixed list of steps in place of the model, which is offered only the drawing itself."""
     local = True
 
-    def __init__(self, steps, reply, fallback, fixed_address=None):
+    def __init__(self, steps, reply, fallback, fixed_address=None, language="en"):
         self.steps, self.reply, self.fallback, self.fixed_address = list(steps), reply, fallback, fixed_address
+        self.language = language
 
     def chat(self, messages, tools):
         last = messages[-1]
@@ -114,7 +118,7 @@ class Sequence:
             return Local._call("finish", {"summary": why})
         if not self.steps:
             saved = re.search(r"saved as (.+?)\. Call finish", last["content"]) if last["role"] == "tool" else None
-            return Local._call("finish", {"summary": self.reply + (f" A copy is in {saved[1]}" if saved else "")})
+            return Local._call("finish", {"summary": self.reply + (" " + COPY[self.language].format(saved[1]) if saved else "")})
         return Local._call(*self.steps.pop(0))
 
     def sketch(self, messages, attempt=0):
@@ -139,7 +143,8 @@ def drawing_steps(task: str, window: str, fallback):
     elif where == "paint" and not re.search(r"^untitled\b.*- paint$", window, re.I):
         steps.append(("open_app", {"name": "Paint"}))
     steps.append(("draw", {"what": subject}))
-    return Sequence(steps, f"I drew {subject}.", fallback, address)
+    language = everyday.tongue(task)
+    return Sequence(steps, DREW[language].format(subject), fallback, address, language)
 
 def everyday_steps(task: str, fallback):
     """One fixed step for playing, searching, opening a known site or pressing a media key, or None."""
@@ -147,7 +152,7 @@ def everyday_steps(task: str, fallback):
     if not wanted:
         return None
     tool, args, address, reply = wanted
-    return Sequence([(tool, args)], reply, fallback, address)
+    return Sequence([(tool, args)], reply, fallback, address, everyday.tongue(task))
 
 class Local:
     """Stands in for the model for one simple command, and steps aside the moment it does not go to plan."""

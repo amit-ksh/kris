@@ -238,7 +238,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         try:
             self._send(200, self.server.hand_over(action, data))
         except queue.Empty:
-            self._send(503, {"error": "Kris is busy. Try again."})
+            self._send(503, {"error": "I am busy. Try again."})
 
 
 class Remote:

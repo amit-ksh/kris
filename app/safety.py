@@ -37,9 +37,9 @@ def pick_app(wanted: str, names: list):
 def dictation(window: str, field: str = "", password: bool = False, editable: bool = True) -> str:
     """Why dictated words must not be typed here, or "" if they may be."""
     if SHELL_WINDOW.search(window or ""):
-        return "Kris does not type into a command shell."
+        return "I do not type into a command shell."
     if BANK_TITLE.search(window or ""):
-        return "Kris does not type on banking or payment pages."
+        return "I do not type on banking or payment pages."
     if password or SECRET_LABEL.search(field or ""):
         return "That looks like a password, OTP or card box, so please type it yourself."
     if not editable:
@@ -53,16 +53,16 @@ def check(tool: str, args: dict, element=None, window: str = "", ask_moves: bool
         return REFUSE, "Running commands is turned off in Settings."
     if tool == "open_app":
         if SHELL.search(str(args.get("name", "")).strip()):
-            return REFUSE, "Kris does not open command shells or system tools."
+            return REFUSE, "I do not open command shells or system tools."
     if tool in CHANGES:
         if SHELL_WINDOW.search(window or ""):
-            return REFUSE, "Kris does not type or click inside a command shell."
+            return REFUSE, "I do not type or click inside a command shell."
         if BANK_TITLE.search(window or ""):
-            return REFUSE, "Kris does not act on banking or payment pages."
+            return REFUSE, "I do not act on banking or payment pages."
     files = (window or "").endswith("[files]")
     if tool == "draw":
         if files:           # a drag there moves files about
-            return REFUSE, "Kris does not drag the mouse over your files."
+            return REFUSE, "I do not drag the mouse over your files."
         if re.search(r"- paint$", window or "", re.I) and not window.lower().startswith("untitled"):
             return ASK, f"Draw on top of “{window[:-8][:60]}”?"          # a saved picture of yours, not a blank page
         if not DRAWING_APP.search(window or ""):
@@ -71,18 +71,18 @@ def check(tool: str, args: dict, element=None, window: str = "", ask_moves: bool
         url = str(args.get("url", "")).strip()
         parts = urlparse(url)
         if parts.scheme != "https" or not parts.hostname or "@" in parts.netloc or len(url) > 300 or any(c.isspace() for c in url):
-            return REFUSE, "Kris only opens plain https web addresses."
+            return REFUSE, "I only open plain https web addresses."
         return ASK, f"Open {url} in your browser?"      # an address can carry information away, so you see all of it
     role = getattr(element, "role", "")
     if tool == "click":
         how = args.get("how")
         if how == "double" or (files and role == "menuitem" and re.match(r"(?i)\s*(open|run)", label)):
             if RUNNABLE.search(label.strip()) or "run as" in label.lower():
-                return REFUSE, "Kris does not run programs or scripts by opening them."
+                return REFUSE, "I do not run programs or scripts by opening them."
             if files:                       # extensions can be hidden, so every opening is your call
                 return ASK, f"Open “{label}”? Opening a file can run it."
         if files and "run as" in label.lower():
-            return REFUSE, "Kris does not run programs as administrator."
+            return REFUSE, "I do not run programs as administrator."
     if tool == "press_keys" and files and keys_name(str(args.get("keys", ""))) in ("enter", "space", "ctrl+enter", "shift+enter"):
         return ASK, "Open the selected item? Opening a file can run it."
     if tool == "type_text" and role == "row":
@@ -92,7 +92,7 @@ def check(tool: str, args: dict, element=None, window: str = "", ask_moves: bool
             return ASK, f"Replace “{held[:60]}” in this cell?"
     if tool == "type_text":
         if getattr(element, "password", False) or SECRET_LABEL.search(label):
-            return REFUSE, "Kris never types passwords, OTPs or card details. Please type that yourself."
+            return REFUSE, "I never type passwords, OTPs or card details. Please type that yourself."
         if ADDRESS_BAR.search(label):
             return ASK, f"Go to “{str(args.get('text', ''))[:90]}”?"
         old = str(getattr(element, "value", "") or "").strip()
@@ -122,7 +122,7 @@ def check(tool: str, args: dict, element=None, window: str = "", ask_moves: bool
     if tool == "open_file":
         name = str(args.get("path", "")).replace("\\", "/").rsplit("/", 1)[-1].strip().rstrip(". ")
         if RUNNABLE.search(name):
-            return REFUSE, "Kris does not run programs or scripts by opening them."
+            return REFUSE, "I do not run programs or scripts by opening them."
         return ASK, f"Open “{name[:80]}”?"
     if tool == "delete_files":
         return ASK, "Move these to the Recycle Bin?"

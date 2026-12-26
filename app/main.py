@@ -187,8 +187,8 @@ class Kris(QObject):
     def clone_needs(self, job, need):
         """A clone is waiting for you: bring the board up without taking the keyboard."""
         if self.tray:
-            self.tray.showMessage(f"{job.name} needs you", need[:200], self.tray.icon(), 8000)
-        self._say(f"{job.name} needs your OK. {need}")
+            self.tray.showMessage(f"I need you ({job.name})", need[:200], self.tray.icon(), 8000)
+        self._say(f"I need your OK for {job.name}. {need}")
         self._compact(False)
         if self.window and not self.window.isVisible():
             self._reveal()
@@ -196,7 +196,7 @@ class Kris(QObject):
 
     def clone_done(self, job):
         if self.tray and not (self.window and self.window.isVisible() and self.board_open):
-            self.tray.showMessage(f"{job.name} finished", job.summary[:200], self.tray.icon(), 8000)
+            self.tray.showMessage(f"I finished ({job.name})", job.summary[:200], self.tray.icon(), 8000)
 
     def _on_main(self, event):
         kind = event["type"]
@@ -334,7 +334,7 @@ class Kris(QObject):
             self.tray.showMessage("Kris", event["summary"][:200], self.tray.icon(), 8000)
         need = event.get("title") or event.get("text") or ""
         if kind in ("approval", "question") and self.background and self.tray:
-            self.tray.showMessage("Kris needs you", need[:200], self.tray.icon(), 8000)
+            self.tray.showMessage("I need you", need[:200], self.tray.icon(), 8000)
         if kind == "question":
             self.asking = event["id"]
         if kind == "question" and (self.talk.on or self.spoken) and self.sarvam_key():
@@ -342,9 +342,9 @@ class Kris(QObject):
         elif kind == "approval" and self.talk.on:
             self.talk.say(need + " Please click Approve or Cancel.")     # heard, but never approved by voice
         elif kind == "approval" and (self.spoken or self.background):
-            self._say("Kris needs your OK. " + need)
+            self._say("I need your OK. " + need)
         elif kind == "question" and self.background:
-            self._say("Kris needs your answer. " + need)
+            self._say("I need your answer. " + need)
         if kind == "done" and self.talk.on:
             if event["status"] == "stopped":
                 self.talk.stop()
@@ -636,7 +636,7 @@ class Kris(QObject):
             another = ANOTHER.match(text)
             if another and self.crew.add(another[1]):
                 self.agent.resume()
-                return self._island(f"A clone is on it: {another[1]}")
+                return self._island(f"I gave that to a clone: {another[1]}")
             self.agent.note(text)
             return self._island(f"Got it: {text}")
         self._island(f"“{text}”")
@@ -864,7 +864,7 @@ class Kris(QObject):
             return self.crew.state(everything=True)
         if action == "task":
             if self.settings["signed_in"] in ("", "demo"):
-                return {"ok": False, "message": "Sign in to Kris on your computer first."}
+                return {"ok": False, "message": "Sign in on your computer first."}
             result = self.do_add_task({"task": data.get("task", ""), "phone": True})
             return {**result, "message": "Confirm the schedule on your computer." if result.get("offered")
                     else "" if result.get("ok") else "That could not be started."}
@@ -1017,7 +1017,7 @@ class Kris(QObject):
         run, missed = self.routines.due(now)
         for item in missed:
             what = f"{item['task']} ({describe_schedule(item)})"
-            self.notify("Missed while Kris was closed or asleep", what)
+            self.notify("I missed this while I was closed or asleep", what)
             if self.settings["history"]:
                 self.history.add(item["task"], "failed", f"Missed: it was due {describe_schedule(item)} and was not run.", [])
         for item in run:
@@ -1042,7 +1042,7 @@ class Kris(QObject):
     def choose_file(self) -> str:
         start = str(self.files.roots.get("documents", ""))
         kinds = "Documents (*.pdf *.png *.jpg *.jpeg *.tif *.tiff *.docx *.txt *.md *.csv)"
-        return QFileDialog.getOpenFileName(self.window, "Pick a document for Kris", start, kinds)[0]
+        return QFileDialog.getOpenFileName(self.window, "Pick a document for me", start, kinds)[0]
 
     def do_pick_document(self, data):
         if self.settings["signed_in"] in ("", "demo"):
@@ -1319,7 +1319,7 @@ class Kris(QObject):
 
     def do_mic_start(self, data):
         if self.listening:
-            return self.send({"type": "heard", "text": "", "error": "Kris is already listening."})
+            return self.send({"type": "heard", "text": "", "error": "I am already listening."})
         try:
             self.recorder.start(self.settings["microphone"])
             self.listening = True

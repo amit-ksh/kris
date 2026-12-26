@@ -52,7 +52,7 @@ def elevated() -> bool:
 
 def split(command: str) -> list:
     if OPERATORS.search(command):
-        refuse("Kris runs one program at a time: no pipes, redirects or chaining.")
+        refuse("I run one program at a time: no pipes, redirects or chaining.")
     words = shlex.shlex(command, posix=True)
     words.whitespace_split, words.escape, words.commenters = True, "", ""      # backslashes are Windows paths
     try:
@@ -291,7 +291,7 @@ class Shell:
             if not self.on():
                 refuse("Running commands is turned off in Settings.")
             if elevated():
-                refuse("Kris is running as administrator, so it will not run commands.")
+                refuse("I am running as administrator, so I will not run commands.")
             command = str(command).strip()
             if len(command) > 1000:
                 refuse("That command is too long to check.")
@@ -300,10 +300,10 @@ class Shell:
                 refuse("Name the program alone, without a folder.")
             name = argv[0].lower().removesuffix(".exe").removesuffix(".cmd")
             if name in NEVER:
-                refuse(f"“{name}” can delete, change the system, or fetch and run things, so Kris never runs it.")
+                refuse(f"“{name}” can delete, change the system, or fetch and run things, so I never run it.")
             rule = RULES.get(name)
             if rule is None:
-                refuse(f"“{name}” is not on the list of programs Kris may run.")
+                refuse(f"“{name}” is not on the list of programs I may run.")
             folder = self.folder()
             if not folder.is_dir() or bad_folder(folder):
                 refuse("Commands cannot run in that folder. Choose another in Settings.")
@@ -373,7 +373,7 @@ class Shell:
         started, why = time.time(), ""
         while process.poll() is None:
             if stopped() or time.time() - started > limit:
-                why = " Stopped by you." if stopped() else f" Stopped after {int(limit)} seconds."
+                why = " You stopped it." if stopped() else f" I stopped it after {int(limit)} seconds."
                 end(process)
                 break
             time.sleep(0.05)

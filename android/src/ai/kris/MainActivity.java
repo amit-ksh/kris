@@ -96,7 +96,7 @@ public class MainActivity extends Activity {
             text("Turn on Kris in Accessibility settings, then come back here.", 16);
             button("Open Accessibility settings", () -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
         }
-        text("What do you want to learn to do? Kris will point, and you tap.", 16);
+        text("What do you want to learn to do? I will point, and you tap.", 16);
         task = field("e.g. send a photo on WhatsApp", InputType.TYPE_CLASS_TEXT);
         Button mic = button("Speak", () -> {});
         mic.setOnClickListener(v -> microphone(mic));

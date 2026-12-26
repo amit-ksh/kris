@@ -101,7 +101,7 @@ public class KrisService extends AccessibilityService {
         }
         String pkg = root.getPackageName().toString(), app = label(pkg);
         if (Core.offLimits(app, pkg)) {
-            show("Kris does not read banking or payment apps.", null);
+            show("I do not read banking or payment apps.", null);
             task = null;
             main.postDelayed(this::stop, 5000);
             return;
