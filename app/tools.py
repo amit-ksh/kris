@@ -1,4 +1,4 @@
-"""The tools the model may call. There is deliberately no shell or run-command tool."""
+"""The tools the model may call. There is no shell. Running a command is offered only when switched on (see commands.py)."""
 
 def _tool(name, description, /, **props):
     optional = props.pop("_optional", ())
@@ -38,3 +38,5 @@ TOOLS = [
     _tool("finish", "End the task with a short summary for the user.", summary=STR),
 ]
 TOOLS = [_noted(tool) for tool in TOOLS]
+COMMAND = _tool("run_command", "Run one developer command such as git, python, pip or npm in the user's command folder. There is no "
+                "shell: no pipes, redirects, chaining or built-in shell commands. For files, use the file tools.", command=STR)

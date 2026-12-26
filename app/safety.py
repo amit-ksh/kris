@@ -47,6 +47,8 @@ def dictation(window: str, field: str = "", password: bool = False, editable: bo
 def check(tool: str, args: dict, element=None, window: str = "", ask_moves: bool = True):
     """Returns (verdict, reason)."""
     label = getattr(element, "name", "") or ""
+    if tool == "run_command":            # only commands.py may allow one; anything reaching here is not allowed
+        return REFUSE, "Running commands is turned off in Settings."
     if tool == "open_app":
         if SHELL.search(str(args.get("name", "")).strip()):
             return REFUSE, "Kris does not open command shells or system tools."

@@ -416,5 +416,42 @@ check("phone: a removed phone is shut out", until(lambda: tap("!document.getElem
 kris.do_stop_all({})
 kris.remote.stop()
 
+# Terminal commands: off until switched on, approved on the computer
+from app import commands
+commands.elevated = lambda: False
+practice = (work / "project").resolve()
+practice.mkdir()
+(practice / "count.py").write_text("print(6 * 7)", encoding="utf-8")
+kris.files.roots = {"documents": practice}
+settings.update({"terminal": False, "terminal_folder": str(practice), "glow": False})
+runs = lambda: Script(("run_command", {"command": "python count.py"}), ("finish", {"summary": "Ran it."}), delay=0.2)
+
+events.clear()
+kris.provider = runs
+js("window.kris.show('home'); window.kris.start('run count.py')")
+until(done, 10)
+check("commands: refused while switched off", any(e["type"] == "step" and e["state"] == "refused" for e in events)
+      and not any(e["type"] == "output" for e in events))
+js("window.kris.show('settings')")
+pump(0.6)
+js("document.querySelector('[data-sw=terminal]').click()")
+check("commands: switching it on shows the folder and the warning", until(lambda: "An approved script can do" in (js("document.getElementById('view').innerText") or ""), 8)
+      and settings["terminal"])
+js("document.querySelector('main').scrollTop=9999")
+pump(0.5)
+kris.window.grab().save(str(shots / "off_terminal.png"))
+
+events.clear()
+kris.provider = runs
+js("window.kris.show('home'); window.kris.start('run count.py')")
+check("commands: the card shows the exact command and where", until(lambda: js("!!document.getElementById('yes')"), 8)
+      and "python count.py" in js("document.querySelector('.ask-card').innerText") and "project" in js("document.querySelector('.ask-card').innerText"))
+reply = kris.from_phone("reply", {"job": 0, "id": kris.asking_card(), "value": True})
+check("commands: a phone cannot approve one", reply["ok"] is False and not any(e["type"] == "output" for e in events), str(reply))
+js("document.getElementById('yes').click()")
+check("commands: runs after you approve and shows what it printed", until(done, 15)
+      and "42" in (js("document.querySelector('.output')?.innerText") or ""), js("document.querySelector('.output')?.innerText"))
+settings.update({"terminal": False})
+
 print(f"\n{sum(results.values())}/{len(results)} passed")
 sys.exit(0 if all(results.values()) else 1)

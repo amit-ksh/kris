@@ -199,7 +199,23 @@ is not code-signed.
 
 ## Tools
 
-`get_screen`, `look_at_screen`, `open_app`, `click`, `type_text`, `press_keys`, `scroll`, `list_files`, `move_files`, `delete_files`, `read_selection`, `read_document`, `ask_user`, `finish`. There is no shell or run-command tool.
+`get_screen`, `look_at_screen`, `open_app`, `click`, `type_text`, `press_keys`, `scroll`, `list_files`, `move_files`, `delete_files`, `read_selection`, `read_document`, `ask_user`, `finish`, and `run_command` when you switch it on. There is no shell.
+
+## Terminal commands
+
+Off by default. Switched on in Settings, which neither the model nor the phone can reach. `app/commands.py` decides:
+
+| Rule | Detail |
+|---|---|
+| No shell | One program with its arguments. Pipes, redirects and chaining are refused |
+| Listed programs only | git, python, pip, node, npm, go, java, cargo, dotnet, winget (list and search), a few read-only system tools, `code`. Anything else is refused |
+| Destructive forms | Refused: force push, `git reset --hard`, `git clean`, `pip uninstall`, global npm installs, `python -c`, `node -e`, and the like |
+| Folders | Nothing outside your folders and the chosen command folder; a drive, your home folder or a system folder cannot be chosen |
+| Approval | Read-only commands run. Everything else shows the exact command and waits, **at the computer**: not by voice or phone |
+| Limits | Never as administrator, no keyboard input, 120 s, Stop ends it, keys and tokens removed from its environment |
+
+**What this cannot do:** look inside a script or package you approve. `python x.py`, `npm run` and `pip install` can do
+anything your account can. The approval card shows the command, and for npm the script it runs.
 
 ## Providers
 

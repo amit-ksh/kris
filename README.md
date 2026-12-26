@@ -55,7 +55,8 @@ Try: “Downloads folder ki files ko type ke hisaab se folders mein rakho”.
 - An [Android app](android/README.md) with Show me mode (not yet tried on a phone).
 - Select text in any app and tap the shortcut: translate (11 languages), explain or summarise it, then copy, hear or replace it.
 - Takes corrections while it works, keeps a history of what it did, and notifies you if you hid it.
-- Asks before anything risky; refuses passwords, banking and command shells.
+- Can run developer commands (git, Python, npm and the like) if you switch that on; destructive and system commands are refused.
+- Asks before anything risky; refuses passwords, banking pages and command-shell windows.
 - Sarvam by default with daily limits you can change, or connect any OpenAI-compatible agent.
 
 ## Privacy

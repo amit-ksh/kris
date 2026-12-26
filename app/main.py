@@ -16,6 +16,7 @@ from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QSystemTrayIcon
 
 from . import cursor, demo, feather, hotkeys as keyboard_chords, local, safety, secrets, translate, voice
 from .agent import Agent
+from .commands import Shell, bad_folder
 from .config import Settings, data_dir
 from .crew import ANOTHER, Crew
 from .dictate import Dictation
@@ -671,7 +672,8 @@ class Kris(QObject):
         return {"signed_in": self.settings["signed_in"], "settings": self.settings.data, "usage": self.usage.today(),
                 "env_key": bool(secrets.env_key()), "has_sarvam": bool(secrets.get("sarvam") or secrets.env_key()),
                 "voice": bool(key), "window": self.platform.window_title(), "microphones": voice.microphones(),
-                "selection": self.preview(), "languages": translate.LANGUAGES}
+                "selection": self.preview(), "languages": translate.LANGUAGES,
+                "terminal_folder": str(self.shell().folder())}
 
     def preview(self) -> str:
         text = " ".join(self.selection.split())
@@ -843,7 +845,7 @@ class Kris(QObject):
         return self.state()
 
     def do_settings(self, data):
-        allowed = {"speak", "ask_moves", "vision", "history", "theme", "limits", "microphone", "translate_to", "work_mode", "glow"}
+        allowed = {"speak", "ask_moves", "vision", "history", "theme", "limits", "microphone", "translate_to", "work_mode", "glow", "terminal"}
         self.settings.update({k: v for k, v in data.get("values", {}).items() if k in allowed})
         return self.state()
 
@@ -860,6 +862,9 @@ class Kris(QObject):
             return {**result, "message": "Confirm the schedule on your computer." if result.get("offered")
                     else "" if result.get("ok") else "That could not be started."}
         if action == "reply":
+            job = self.crew.find(number) if number else self.crew.main
+            if data.get("value") and job and job.card and job.card.get("local"):
+                return {"ok": False, "message": "Commands are approved on the computer only."}
             if number:
                 self.crew.reply(number, data.get("id"), data.get("value"))
             elif self.busy and self.asking_card() == data.get("id"):
@@ -1055,6 +1060,21 @@ class Kris(QObject):
     def do_forget_document(self, data):
         self.documents.forget()
 
+    # ----- terminal commands -----
+    def shell(self):
+        return Shell(self.settings, self.files.roots)
+
+    def choose_folder(self) -> str:
+        return QFileDialog.getExistingDirectory(self.window, "Where should commands run?", str(self.shell().folder()))
+
+    def do_pick_terminal_folder(self, data):
+        chosen = self.choose_folder()
+        if chosen and bad_folder(pathlib.Path(chosen)):
+            self.send({"type": "notice", "text": "That folder is too broad or part of the system. Pick a project folder."})
+        elif chosen:
+            self.settings.update({"terminal_folder": chosen})
+        return self.state()
+
     def do_run(self, data):
         task = str(data.get("task", "")).strip()[:2000]
         if not task or not self.settings["signed_in"]:
@@ -1095,6 +1115,7 @@ class Kris(QObject):
         self.crew.begin_main(task)
         self.agent.selection = "" if demo_mode or scheduled else self.selection
         self.agent.reader = None if demo_mode else self.documents.fetch
+        self.agent.shell = None if demo_mode else self.shell()
         if task == self.phone_task:             # you may be across the room: give approvals time
             self.agent.approval_wait, self.phone_task = 5 * 60, ""
         if scheduled:                       # nobody may be watching: start from no window, and wait for your OK

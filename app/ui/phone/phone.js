@@ -32,8 +32,9 @@
       ask.append(el("h2", "", c.title));
       (c.detail || []).forEach(d => ask.append(el("p", "detail", d)));
       const two = el("div", "row");
-      two.append(button("Refuse", "", () => post("/reply", {job: job.job, id: c.id, value: false})),
-                 button("Approve", "primary", () => post("/reply", {job: job.job, id: c.id, value: true})));
+      two.append(button("Refuse", "", () => post("/reply", {job: job.job, id: c.id, value: false})));
+      if (c.local) ask.append(el("p", "detail", "A command can only be approved on your computer."));
+      else two.append(button("Approve", "primary", () => post("/reply", {job: job.job, id: c.id, value: true})));
       ask.append(two);
       fresh.append(ask);
     } else if (c) {

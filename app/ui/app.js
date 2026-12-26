@@ -182,6 +182,7 @@ function step(n,s){
 }
 function live(){
   const el=$("live");if(!el)return;const c=run.card,r=run.result;el.innerHTML="";
+  const printed=(run.output||[]).map(o=>`<pre class="output"><b>${esc(o.command)}</b>\n${esc(o.text)}</pre>`).join("");
   if(c?.type==="approval"){
     el.innerHTML=`<div class="card ask-card" role="alertdialog" aria-label="Approval needed"><div class="head">${ico("shield","#f08c00")}<h3>${esc(c.title)}</h3></div><ul>${c.detail.map(d=>`<li>${esc(d)}</li>`).join("")}</ul><div class="countdown"><i style="animation-duration:${c.seconds}s"></i></div>
       <div class="two"><button class="b" id="no">Cancel <kbd>esc</kbd></button><button class="b primary" id="yes">Approve <kbd>Ctrl ↵</kbd></button></div></div>`;
@@ -199,6 +200,7 @@ function live(){
     $("again").onclick=()=>{run=null;show("home")};const u=$("undo");if(u)u.onclick=async()=>{u.disabled=true;toast((await call("undo")).message);run.undo=false;u.remove()};
     $("again").focus();
   }else if(run.thinking)el.innerHTML=`<span class="dots" aria-label="Thinking"><i></i><i></i><i></i></span>`;
+  if(printed)el.insertAdjacentHTML("afterbegin",printed);
   el.scrollIntoView({block:"end"});
 }
 function answer(value){const c=run?.card;if(!c)return;run.card=null;run.thinking=true;mark("thinking");state("Working","busy");live();call("reply",{id:c.id,value})}
@@ -369,11 +371,16 @@ function settings(el){
     <div class="set"><span class="t">Steps per task<small>Kris gives up after this many actions</small></span><input class="field num" type="number" min="1" max="60" data-limit="steps" value="${l.steps}" aria-label="Steps per task"></div></div>
     <p class="group">Behaviour</p><div class="box">
     ${sw("glow","Screen glow","A light round the edges while Kris works")}${sw("speak","Spoken replies","Kris reads the result aloud (uses Sarvam)")}${sw("ask_moves","Ask before moving files","Sending and deleting always ask")}${sw("vision","Allow screenshots","Used only when the screen text is not enough")}${sw("history","Keep history","On this computer only")}</div>
+    <p class="group">Terminal</p><div class="box">
+    ${sw("terminal","Let Kris run commands","Developer tools only, such as git, Python and npm. Off unless you turn it on")}
+    ${s.terminal?`<div class="set"><span class="t">Commands run in<small class="select">${esc(S.terminal_folder)}</small></span><button class="b sm" id="termfolder">Change</button></div>`:""}</div>
+    ${s.terminal?`<p class="below">Destructive and system commands are refused. Anything that changes something asks first. An approved script can do whatever your account can, so read what you approve. What a command prints goes to your AI provider.</p>`:""}
     <p class="group">Phone remote</p><div class="box" id="phonebox"></div>
     <p class="below">Anywhere: hold Ctrl Alt K to give a task, hold Ctrl Alt D to dictate, tap Ctrl Alt T to talk, Ctrl Alt . to stop.</p>`;
   call("remote").then(phoneBox);
   requestAnimationFrame(()=>requestAnimationFrame(()=>el.querySelectorAll(".meter i").forEach(i=>i.style.width=i.dataset.w+"%")));
-  const save=async values=>{S=await call("settings",{values});paint()};
+  const save=async values=>{S=await call("settings",{values});paint();if("terminal" in values)show("settings")};
+  if($("termfolder"))$("termfolder").onclick=async e=>{e.stopPropagation();S=await call("pick_terminal_folder");show("settings")};
   el.onclick=async e=>{const t=e.target.closest("[data-sw],[data-theme],[data-act]");if(!t)return;
     if(t.dataset.sw){const on=t.getAttribute("aria-checked")!=="true";t.setAttribute("aria-checked",on);return save({[t.dataset.sw]:on})}
     if(t.dataset.theme){t.parentNode.querySelector(".thumb").style.transform=`translateX(${themes.indexOf(t.dataset.theme)*100}%)`;return save({theme:t.dataset.theme})}
@@ -424,6 +431,7 @@ function on(ev){
   if(ev.type==="typing"){$("pilltext").textContent="Typing “"+ev.text+"”";return}
   if(ev.type==="thinking"){run.thinking=true;mark("thinking");state("Thinking","busy");$("pilltext").textContent="Thinking…";live()}
   if(ev.type==="step"){run.thinking=false;run.steps[ev.n]=ev;step(ev.n,ev);$("pillsub").textContent=`Step ${ev.n+1} · ${run.task}`;const p=$("pilltext");p.textContent=ev.text;p.classList.remove("swap");void p.offsetWidth;p.classList.add("swap");if(ev.state==="now")live()}
+  if(ev.type==="output"){run.output=(run.output||[]).concat(ev).slice(-3);if(view==="run")live();return}
   if(ev.type==="noted"){run.notes.push(ev.text);if(view==="run")show("run")}
   if(ev.type==="correct"){show("run");$("note")?.focus();state("Paused. Type a correction, or press Enter to carry on","wait")}
   if(ev.type==="undo_available")run.undo=true;

@@ -260,3 +260,4 @@ body.compact #win{display:none}
 .set .t small.wrap,.set .t small.warn{white-space:normal}
 .set .t small.warn{color:var(--orange)}
 .select{user-select:text}
+.output{margin:6px 8px;padding:8px 10px;max-height:150px;overflow:auto;border-radius:10px;background:var(--field);font:11.5px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}

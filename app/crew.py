@@ -129,6 +129,7 @@ class Crew:
         job.agent = Agent(local.Local(command, provider) if command else provider, job.platform, job.files, kris.settings,
                           lambda event: kris.send({"type": "clone", "id": job.id, "event": event}), kris.usage)
         job.agent.reader = kris.documents.fetch
+        job.agent.shell = kris.shell()
         job.agent.approval_wait = LONG_WAIT if scheduled else WAIT
         if kris.pointer:
             job.pointer = cursor.Pointer(job.colour, job.name)
