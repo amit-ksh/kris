@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Kris</string>
+    <string name="service_about">Kris reads the screen of the app you are in so it can point at what to tap next. It never taps or types for you.</string>
+</resources>
