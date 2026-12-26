@@ -678,6 +678,17 @@ class Windows(Platform):
                 continue
         return (x + w * 15 // 100, y + h * 28 // 100, w * 70 // 100, h * 60 // 100)
 
+    def _take_the_pen(self):
+        """Choose the free-drawing tool, so a drag draws a line and not a selection box or a shape."""
+        title = self._title(self.target).lower()
+        if "excalidraw" in title:
+            keys.press("7")
+        elif title.endswith("paint"):
+            pencil = next((e for e in self.snapshot().elements if e.name == "Pencil" and e.role == "button"), None)
+            if pencil:
+                self.click(pencil)
+        time.sleep(0.3)
+
     def draw(self, strokes: list, stopped=lambda: False):
         """Hold the left button and move along each stroke. Lets go and stops if you move the mouse."""
         def move(x, y):
@@ -692,6 +703,7 @@ class Windows(Platform):
                 raise PlatformError("You moved the mouse, so I stopped drawing.")
 
         with self.borrowed():
+            self._take_the_pen()
             mine = wintypes.POINT()
             user32.GetCursorPos(ctypes.byref(mine))
             try:

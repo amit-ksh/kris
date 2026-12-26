@@ -1,47 +1,36 @@
-"""Drawing: the model designs a picture as simple shapes on a 100 by 100 sheet; plain code turns it into
-mouse strokes inside the canvas of the drawing app."""
-import json
+"""Drawing: a model makes the line art as SVG; plain code turns it into mouse strokes inside the canvas of the
+drawing app, and keeps a copy in your Pictures folder."""
 import math
+import pathlib
 import re
+import time
 
+from . import svg
 from .providers import ProviderError
 
-ASKED = re.compile(r"\b(draw|sketch|doodle|paint(?!\s+app)|excalidraw|whiteboard|diagram|flowchart)\b|ड्रॉ|चित्र|बनाकर|\bdraw karo\b|\bchitra\b", re.I)
-MOST_SHAPES, MOST_POINTS = 60, 1500
-BRIEF = ("You design simple line drawings. Call shapes once. The sheet is 100 wide and 100 tall, x goes right and y goes DOWN, "
-         "so the sky is at small y and the ground at large y. Use 8 to 35 shapes: \"rect\" and \"ellipse\" take two opposite "
-         "corners [[x1,y1],[x2,y2]]; \"line\" takes two or more points joined in order; close a shape by repeating its first "
-         "point. Make it instantly recognisable, fill most of the sheet, keep parts properly attached to each other. "
-         "The subject is between <subject> tags.")
-TOOL = {"type": "function", "function": {"name": "shapes", "description": "The drawing.", "parameters": {
-    "type": "object", "required": ["shapes"], "properties": {"shapes": {"type": "array", "items": {
-        "type": "object", "required": ["kind", "points"], "properties": {
-            "kind": {"type": "string", "enum": ["line", "rect", "ellipse"]},
-            "points": {"type": "array", "items": {"type": "array", "items": {"type": "number"}}}}}}}}}}
+ASKED = re.compile(r"\b(draw|sketch|doodle|excalidraw|whiteboard|diagram|flowchart)\b|\bpaint\b(?!\s+app)|ड्रॉ|चित्र|\bchitra\b", re.I)
+MOST_STROKES, MOST_POINTS = 260, 9000
+BRIEF = ('You are an illustrator who draws with a single black pen. Answer with only an SVG: viewBox="0 0 400 400", black '
+         "strokes, no fill, no text, no transforms. Use path (with C and Q curves), circle, ellipse, line and polyline. Plan the "
+         "composition first: large shapes, then the features that make the subject instantly recognisable, then detail. Use 50 "
+         "to 120 elements, keep parts joined and in proportion, fill the canvas, subject centred. Draw religious figures with "
+         "respect. The subject is between <subject> tags.")
 
 
 def wants_drawing(task: str) -> bool:
     return bool(ASKED.search(task))
 
 
-def strokes(shapes) -> list:
-    """Each stroke is a list of (x, y) from 0 to 100. Anything odd in the model's answer is dropped."""
+def strokes(text: str) -> list:
+    """The drawing as strokes on a 100 by 100 sheet, whatever size the model drew it. Odd values are dropped."""
+    x0, y0, width, height = svg.view_box(text)
+    scale = 100.0 / max(width, height)
     out, total = [], 0
-    for shape in list(shapes or [])[:MOST_SHAPES]:
-        try:
-            points = [(min(100.0, max(0.0, float(p[0]))), min(100.0, max(0.0, float(p[1])))) for p in shape["points"]]
-            kind = shape.get("kind", "line")
-        except (KeyError, TypeError, ValueError, IndexError, AttributeError):
+    for stroke in svg.strokes(text)[:MOST_STROKES]:
+        points = [(min(100.0, max(0.0, (x - x0) * scale)), min(100.0, max(0.0, (y - y0) * scale)))
+                  for x, y in stroke if math.isfinite(x) and math.isfinite(y)]
+        if len(points) < 2:
             continue
-        if len(points) < 2 or any(math.isnan(c) for p in points for c in p):
-            continue
-        if kind == "rect":
-            (x1, y1), (x2, y2) = points[0], points[1]
-            points = [(x1, y1), (x2, y1), (x2, y2), (x1, y2), (x1, y1)]
-        elif kind == "ellipse":
-            (x1, y1), (x2, y2) = points[0], points[1]
-            cx, cy, rx, ry = (x1 + x2) / 2, (y1 + y2) / 2, abs(x2 - x1) / 2, abs(y2 - y1) / 2
-            points = [(cx + rx * math.cos(a / 36 * 2 * math.pi), cy + ry * math.sin(a / 36 * 2 * math.pi)) for a in range(37)]
         if total + len(points) > MOST_POINTS:
             break
         total += len(points)
@@ -58,14 +47,38 @@ def fit(drawn: list, box: tuple) -> list:
 
 
 def design(provider, subject: str) -> list:
-    """The strokes for a subject. The only tool offered records a drawing."""
-    message = provider.sketch([{"role": "system", "content": BRIEF},
-                             {"role": "user", "content": f"<subject>{str(subject)[:300]}</subject>"}], [TOOL])
-    try:
-        arguments = json.loads(message["tool_calls"][0]["function"]["arguments"])
-        drawn = strokes(arguments["shapes"])
-    except (KeyError, IndexError, ValueError, TypeError) as error:
-        raise ProviderError("I could not work out how to draw that. Try describing it more simply.") from error
-    if not drawn:
-        raise ProviderError("I could not work out how to draw that. Try describing it more simply.")
-    return drawn
+    """The strokes for a subject. The model is offered no tools: all it can return is a picture."""
+    messages = [{"role": "system", "content": BRIEF}, {"role": "user", "content": f"<subject>{str(subject)[:300]}</subject>"}]
+    for attempt in (0, 1):                  # the second try uses the backup model
+        drawn = strokes(provider.sketch(messages, attempt))
+        if len(drawn) >= 3:
+            return drawn
+    raise ProviderError("I could not work out how to draw that. Try describing it more simply.")
+
+
+def file_name(subject: str) -> str:
+    name = re.sub(r"[^\w\s-]", "", str(subject), flags=re.UNICODE).strip().lower()
+    return re.sub(r"\s+", "-", name)[:50] or "drawing"
+
+
+def save(drawn: list, subject: str, pictures: pathlib.Path) -> pathlib.Path:
+    """A PNG and an SVG in Pictures/Kris. Never overwrites. Returns the PNG's path."""
+    from PIL import Image, ImageDraw
+    folder = pathlib.Path(pictures) / "Kris"
+    folder.mkdir(parents=True, exist_ok=True)
+    stem = f"{file_name(subject)}-{time.strftime('%Y%m%d-%H%M%S')}"
+    target, number = folder / f"{stem}.png", 1
+    while target.exists() or target.with_suffix(".svg").exists():
+        number += 1
+        target = folder / f"{stem}-{number}.png"
+    size = 1200
+    image = Image.new("RGB", (size * 2, size * 2), "white")          # drawn large, then shrunk, so lines are smooth
+    pen = ImageDraw.Draw(image)
+    for stroke in drawn:
+        pen.line([(x * size * 0.02, y * size * 0.02) for x, y in stroke], fill="black", width=6, joint="curve")
+    image.resize((size, size), Image.LANCZOS).save(target)
+    lines = "".join('<polyline points="%s"/>' % " ".join(f"{x:.2f},{y:.2f}" for x, y in stroke) for stroke in drawn)
+    target.with_suffix(".svg").write_text(
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none" stroke="black" stroke-width="0.4" '
+        f'stroke-linecap="round" stroke-linejoin="round">{lines}</svg>', encoding="utf-8")
+    return target

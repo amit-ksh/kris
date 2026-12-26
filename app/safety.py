@@ -63,6 +63,8 @@ def check(tool: str, args: dict, element=None, window: str = "", ask_moves: bool
     if tool == "draw":
         if files:           # a drag there moves files about
             return REFUSE, "Kris does not drag the mouse over your files."
+        if re.search(r"- paint$", window or "", re.I) and not window.lower().startswith("untitled"):
+            return ASK, f"Draw on top of “{window[:-8][:60]}”?"          # a saved picture of yours, not a blank page
         if not DRAWING_APP.search(window or ""):
             return ASK, f"Draw with the mouse in “{(window or 'this window')[:80]}”?"
     if tool == "open_website":

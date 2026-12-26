@@ -126,7 +126,8 @@ class Crew:
         if not scheduled:
             job.platform.use_window(kris.user_window)       # the window you were in, unless another task has it
         job.platform.claim()
-        job.agent = Agent(local.Local(command, provider) if command else provider, job.platform, job.files, kris.settings,
+        artist = local.drawing_steps(task, job.platform.window_title(), provider)
+        job.agent = Agent(artist or (local.Local(command, provider) if command else provider), job.platform, job.files, kris.settings,
                           lambda event: kris.send({"type": "clone", "id": job.id, "event": event}), kris.usage)
         job.agent.reader = kris.documents.fetch
         job.agent.shell = kris.shell()

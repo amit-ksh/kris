@@ -167,6 +167,13 @@ class Agent:
         if self.stopping.is_set():
             raise Stopped()
 
+    def _keep(self, drawn, subject) -> str:
+        """A copy of a drawing in your Pictures folder. Losing the copy must not stop the drawing."""
+        try:
+            return str(draw.save(drawn, subject, self.files.roots["pictures"]))
+        except (OSError, KeyError):
+            return ""
+
     # ----- one tool -----
     def _detail(self, tool, args):
         if tool == "move_files":
@@ -271,8 +278,11 @@ class Agent:
             self.emit({"type": "highlight", "rect": area, "label": describe(tool, args, None)})
             self.stopping.wait(0.4)
             self._check_stop()
+            saved = self._keep(drawn, str(args["what"]))          # kept even if the drawing is interrupted
             p.draw(draw.fit(drawn, area), stopped=self.stopping.is_set)
             self._check_stop()
+            self.emit({"type": "saved", "path": saved})
+            return f"Done: the picture is drawn{f' and saved as {saved}' if saved else ''}. Call finish now."
         elif tool in ("click", "type_text"):
             if element is None:
                 return "No such element. Call get_screen and use a number from it."
@@ -406,6 +416,9 @@ class Agent:
                     result = self._run_tool(tool, args, element)
             else:
                 verdict, reason = safety.check(tool, args, element, self.platform.window_title(), self.settings["ask_moves"])
+                # an address Kris itself wrote, from your own words, needs no second yes
+                if tool == "open_website" and verdict == safety.ASK and getattr(self.provider, "fixed_address", None) == args.get("url"):
+                    verdict = safety.ALLOW
                 if verdict == safety.ALLOW and tool == "type_text" and self.from_document:
                     verdict, reason = safety.ASK, f"Type this from the document into “{getattr(element, 'name', '') or 'this box'}”?"
                 if verdict == safety.REFUSE:

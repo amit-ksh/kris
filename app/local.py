@@ -52,6 +52,30 @@ def wants_guide(task: str) -> bool:
     """Did they ask to be shown, not to have it done?"""
     return bool(GUIDE.search(task))
 
+PLACE = r"(?P<where>paint|excalidraw)"
+ART = [rf"(?:open {PLACE} and )?(?:draw|sketch)(?: me)? (?P<subject>.+?)(?: (?:in|on|using) (?P<where2>paint|excalidraw))?",
+       rf"(?:in|on) {PLACE},? (?:draw|sketch)(?: me)? (?P<subject>.+)",
+       rf"{PLACE} (?:mein|me|pe|par) (?P<subject>.+?) (?:banao|bana do|draw karo|draw kar do)",
+       r"(?P<subject>.+?) (?:ka chitra |ki drawing )?(?:draw karo|draw kar do|banao) (?P<where>paint|excalidraw) (?:mein|me|pe|par)",
+       r"(?P<where>पेंट) में (?P<subject>.+?) (?:बनाओ|बनाइए|बना दो)"]
+NOT_ART = re.compile(r"\b(conclusion|money|cash|attention|comparison|from my|from the|lots|straws)\b", re.I)
+EXCALIDRAW = "https://excalidraw.com"
+
+def drawing(task: str):
+    """(subject, "paint" or "excalidraw") for a plain request to draw something, else None."""
+    text = re.sub(r"^(?:please|kripya|zara|can you|could you)\s+|\s+(?:please|na)$", "", task.strip().rstrip(".!?।").strip(), flags=re.I)
+    for pattern in ART:
+        found = re.fullmatch(pattern, text, re.I)
+        if not found:
+            continue
+        groups = found.groupdict()
+        where = (groups.get("where2") or groups.get("where") or "paint").lower()
+        subject = groups["subject"].strip()
+        if NOT_ART.search(subject) or re.search(r"\b(and|then|aur phir)\b.*\b(send|save|email|share|post)\b", subject, re.I):
+            return None
+        return subject, "excalidraw" if where == "excalidraw" else "paint"
+    return None
+
 def match(task: str):
     """(tool, args, language, what to say afterwards), or None if it needs thinking."""
     text = re.sub(r"^(please|kripya|zara)\s+|\s+(please|na|zara)$", "", task.strip().rstrip(".!?।").strip(), flags=re.I)
@@ -72,6 +96,47 @@ def match(task: str):
         keys = found["keys"].lower().replace(" ", "")
         return tool, {"keys": keys}, language, REPLIES[tool][language].format(keys)
     return None
+
+class Sequence:
+    """A fixed list of steps in place of the model, which is offered only the drawing itself."""
+    local = True
+
+    def __init__(self, steps, reply, fallback, fixed_address=None):
+        self.steps, self.reply, self.fallback, self.fixed_address = list(steps), reply, fallback, fixed_address
+
+    def chat(self, messages, tools):
+        last = messages[-1]
+        if last["role"] == "tool" and not last["content"].startswith(("Done:", "The user did this step")):
+            why = last["content"].removeprefix("Failed:").removeprefix("Refused:").strip()
+            return Local._call("finish", {"summary": why})
+        if not self.steps:
+            saved = re.search(r"saved as (.+?)\. Call finish", last["content"]) if last["role"] == "tool" else None
+            return Local._call("finish", {"summary": self.reply + (f" A copy is in {saved[1]}" if saved else "")})
+        return Local._call(*self.steps.pop(0))
+
+    def sketch(self, messages, attempt=0):
+        return self.fallback.sketch(messages, attempt)
+
+    def ask(self, instruction, text):
+        return self.fallback.ask(instruction, text)
+
+    def see(self, picture, question):
+        return self.fallback.see(picture, question)
+
+def drawing_steps(task: str, window: str, fallback):
+    """The provider that draws what was asked for, or None if it was not a plain drawing request."""
+    wanted = drawing(task)
+    if not wanted:
+        return None
+    subject, where = wanted
+    steps, address = [], None
+    if where == "excalidraw" and "excalidraw" not in window.lower():
+        steps.append(("open_website", {"url": EXCALIDRAW}))
+        address = EXCALIDRAW
+    elif where == "paint" and not re.search(r"^untitled\b.*- paint$", window, re.I):
+        steps.append(("open_app", {"name": "Paint"}))
+    steps.append(("draw", {"what": subject}))
+    return Sequence(steps, f"I drew {subject}.", fallback, address)
 
 class Local:
     """Stands in for the model for one simple command, and steps aside the moment it does not go to plan."""
@@ -108,5 +173,5 @@ class Local:
     def see(self, picture, question):
         return self.fallback.see(picture, question)
 
-    def sketch(self, messages, tools):
-        return self.fallback.sketch(messages, tools)
+    def sketch(self, messages, attempt=0):
+        return self.fallback.sketch(messages, attempt)

@@ -10,6 +10,9 @@ SARVAM = "https://api.sarvam.ai"
 # and finished a five-press Calculator sum 2 times in 6, against 6 in 6 for this one with progress notes
 MODEL = "sarvam-105b-conversations"
 VISION_MODEL = "gemma4"
+# line art, tried in Sarvam's Token Factory: glm5.3-flash draws the most recognisably in about 10 s; gemma4 is the backup.
+# the larger reasoning models spent their whole budget thinking and drew nothing
+ART_MODELS = ("glm5.3-flash", "gemma4")
 
 class ProviderError(Exception):
     pass
@@ -75,12 +78,14 @@ class Provider:
         except (KeyError, IndexError, ValueError) as error:
             raise ProviderError("The AI service sent an unexpected reply.") from error
 
-    def sketch(self, messages: list, tools: list) -> dict:
-        """Designing a picture needs a sense of space: on Sarvam, gemma4 has it and the conversation model does not."""
-        model = VISION_MODEL if self.kind == "sarvam" else self.model
-        body = {"model": model, "messages": messages, "tools": tools, "tool_choice": "auto", "max_tokens": 4096, "temperature": 0.3}
+    def sketch(self, messages: list, attempt: int = 0) -> str:
+        """A picture as text (SVG). No tools are offered."""
+        model = ART_MODELS[min(attempt, len(ART_MODELS) - 1)] if self.kind == "sarvam" else self.model
+        body = {"model": model, "messages": messages, "max_tokens": 9000, "temperature": 0.4}
+        if model.startswith("glm"):
+            body["reasoning_effort"] = "low"
         try:
-            return self._request(body)["choices"][0]["message"]
+            return self._request(body)["choices"][0]["message"].get("content") or ""
         except (KeyError, IndexError, ValueError) as error:
             raise ProviderError("The AI service sent an unexpected reply.") from error
 

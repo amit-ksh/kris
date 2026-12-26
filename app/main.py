@@ -1188,7 +1188,10 @@ class Kris(QObject):
                 self.agent = Agent(demo.DemoProvider(), demo.DemoPlatform(), demo.files(), self.settings, self.send)
             else:
                 provider, command = self.provider(), local.match(task)
-                if command:                         # no model needed for this one
+                artist = None if self.guiding else local.drawing_steps(task, self.platform.window_title(), provider)
+                if artist:                          # a fixed sequence: only the picture comes from a model
+                    provider = artist
+                elif command:                       # no model needed for this one
                     provider = local.Local(command, provider)
                 self.agent = Agent(provider, self.platform, self.files, self.settings, self.send, self.usage, guide=self.guiding)
         except ProviderError as error:
