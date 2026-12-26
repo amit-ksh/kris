@@ -201,6 +201,21 @@ is not code-signed.
 
 `get_screen`, `look_at_screen`, `open_app`, `click`, `type_text`, `press_keys`, `scroll`, `list_files`, `move_files`, `delete_files`, `read_selection`, `read_document`, `ask_user`, `finish`, and `run_command` when you switch it on. There is no shell.
 
+## Everyday, drawing and singing
+
+**Everyday** (`everyday.py`): playing on YouTube, searching, opening well-known sites, volume, playback, window and
+screenshot keys are recognised by pattern in English and Hinglish and run as one fixed step. An address built from
+your own words opens at once; one the model chooses is shown to you first. On YouTube the first ordinary result is
+picked, past the advertisements.
+
+**Drawing** (`draw.py`, `svg.py`): `glm5.3-flash` on Sarvam (`gemma4` as backup) returns line art as SVG; only its
+geometry is read. A plain "draw ... in paint" runs open, pick the pencil, draw, stop, with no model deciding the
+steps. It stays inside the canvas, lets go if you move the mouse, never drags over files, and asks before drawing on
+a saved picture. Every drawing is kept in `Pictures/Kris`. Famous works are impressions in line, not copies.
+
+**Singing** (`sing.py`): a short original song is written and spoken, then re-pitched (TD-PSOLA) to a tune in raga
+Bhupali over a drone. Existing lyrics are not reproduced.
+
 ## Terminal commands
 
 Off by default. Switched on in Settings, which neither the model nor the phone can reach. `app/commands.py` decides:
@@ -255,6 +270,8 @@ The limits are counted on this computer to protect your own credits. They are no
 | Selected text | Only when you pick an action, or a task refers to it | Translation or chat provider |
 | Recorded audio, 29s at most | Only while you hold a shortcut, between mic clicks, or while a conversation says it is listening | Sarvam speech-to-text |
 | Result text | If spoken replies are on, or in a conversation | Sarvam text-to-speech |
+| What to draw or sing about | When you ask | A Sarvam-hosted model, then text-to-speech for songs |
+| What you search or play | When you ask | YouTube or Google, in your own browser |
 | A document you pick | After you agree | Sarvam Document AI, then its text to the chat provider |
 | Board: tasks, steps, approvals | Only if the phone remote is on | Your paired phone, over your network |
 

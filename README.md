@@ -45,6 +45,8 @@ Try: “Downloads folder ki files ko type ke hisaab se folders mein rakho”.
 - Shows itself as a peacock-feather pointer that moves differently when it reads, types, clicks, waits or needs you.
 - Answers in the language you use (English, Hindi, Hinglish and more); the app itself is in English.
 - Lists, moves and deletes files inside your everyday folders. Deletes go to the Recycle Bin; moves can be undone.
+- Everyday things in one sentence: "play ... on YouTube", web search, opening well-known sites, volume and playback, minimise, show desktop, screenshot.
+- Creative things: it writes and **sings** a short original song, and **draws** in Paint or Excalidraw ("draw Lord Ganesha in paint"), keeping a copy in Pictures\\Kris.
 - Talk with it: a spoken conversation through Sarvam, with questions asked and answered aloud. Risky steps still need a click.
 - Dictate into any text box, but never into password, OTP or card boxes or a terminal.
 - **Ask** about the window in front ("what is this error?") without anything being touched.
