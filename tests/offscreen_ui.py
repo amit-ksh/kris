@@ -19,7 +19,7 @@ os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--disable-gpu --log-level=3
 
 from PySide6.QtWidgets import QApplication
 
-from app import documents, local, main, voice
+from app import documents, local, main, routines, voice
 from app.config import Settings
 from app.platforms.base import Element, Platform, Snapshot
 
@@ -270,6 +270,36 @@ kris.window.grab().save(str(shots / "off_fill.png"))
 js("document.getElementById('go').click()")
 check("form: fills the ticked box and never submits", until(lambda: "Filled: Name" in (js("document.querySelector('.answer')?.innerText") or ""), 10)
       and kris.platform.did == [("type", "Meera Example")], str(kris.platform.did))
+
+# Routines and schedules
+import datetime
+kris.platform.released = False
+kris.platform.release_target = lambda: setattr(kris.platform, "released", True)
+kris.provider = lambda: Script()
+events.clear()
+js("window.kris.show('home'); window.kris.start('remind me to stretch in 10 minutes')")
+check("schedule: asks before saving", until(lambda: js("!!document.getElementById('yes')"), 8) and not kris.routines.schedules.all())
+js("document.getElementById('yes').click()")
+check("schedule: saved and listed", until(lambda: "stretch" in (js("document.getElementById('view').innerText") or ""), 8)
+      and len(kris.routines.schedules.all()) == 1)
+kris.tick(datetime.datetime.now() + datetime.timedelta(minutes=11))
+check("reminder: you are told when it is due", any(e["type"] == "notice" and "stretch" in e["text"] for e in events), str(events[-3:]))
+
+kris.routines.save("start my day", "open calculator")
+kris.platform.did.clear()
+events.clear()
+js("window.kris.show('home'); window.kris.start('start my day')")
+check("routine: runs by its name", until(done, 10) and kris.platform.did == [("open", "calculator")], str(kris.platform.did))
+js("window.kris.show('routines')")
+pump(0.8)
+kris.window.grab().save(str(shots / "off_routines.png"))
+
+kris.routines.add(routines.parse("open notepad every day at 9am"))
+kris.platform.did.clear()
+events.clear()
+kris.tick(datetime.datetime.fromtimestamp(kris.routines.schedules.all()[-1]["at"] + 30))
+check("scheduled task: starts from no window and runs", until(done, 10) and kris.platform.released and kris.platform.did == [("open", "notepad")]
+      and kris.agent.approval_wait == 1800, str(kris.platform.did))
 
 print(f"\n{sum(results.values())}/{len(results)} passed")
 sys.exit(0 if all(results.values()) else 1)

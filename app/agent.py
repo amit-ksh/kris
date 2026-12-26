@@ -75,6 +75,7 @@ class Agent:
         self.screen = None
         self.selection = ""                       # text selected when the user called Kris
         self._waiting_shown = False
+        self.approval_wait = 60                   # longer for a scheduled task, which waits for you
         self.reader = None                        # reads a document file, if reading is available
         self.from_document = False                # once one is read, typing is shown to the user first
 
@@ -358,7 +359,7 @@ class Agent:
                     result, state = f"Refused: {reason}", "refused"
                 elif self.guide and tool in ACTS:       # they do it themselves, so nothing to approve
                     result, state = self._guide(tool, args, element)
-                elif verdict == safety.ASK and not self._ask("approval", 60, title=reason, detail=self._detail(tool, args)):
+                elif verdict == safety.ASK and not self._ask("approval", self.approval_wait, title=reason, detail=self._detail(tool, args)):
                     result, state = "The user declined this action.", "refused"
                 else:
                     result = self._run_tool(tool, args, element)

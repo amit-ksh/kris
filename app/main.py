@@ -23,6 +23,7 @@ from .history import History
 from .platforms import base
 from .platforms.files import Files
 from .providers import Provider, ProviderError
+from .routines import Routines, describe as describe_schedule, parse as parse_schedule
 from .talk import Talk
 from .usage import LimitReached, Usage
 
@@ -108,6 +109,9 @@ class Kris(QObject):
         self.dictation = Dictation(self)
         self.talk = Talk(self)
         self.documents = Documents(self)
+        self.routines = Routines()
+        self.offered = None                       # a schedule waiting for your yes
+        self.pending = []                         # scheduled tasks waiting for Kris to be free
 
     # ----- helpers for voice -----
     def is_open(self) -> bool:
@@ -602,7 +606,7 @@ class Kris(QObject):
         self.event.emit(json.dumps({"type": "focus"}))
 
     def watch_target(self):
-        if not self.busy:
+        if not self.busy and not self.pending:
             before = self.platform.window_title()
             self.platform.remember_target()
             if self.platform.window_title() != before:
@@ -785,7 +789,7 @@ class Kris(QObject):
 
     def do_signout(self, data):
         self.do_stop({})
-        self.last, self.turns = None, []
+        self.last, self.turns, self.pending, self.offered = None, [], [], None
         self.documents.forget()
         secrets.forget("sarvam")
         secrets.forget("custom")
@@ -796,6 +800,77 @@ class Kris(QObject):
         allowed = {"speak", "ask_moves", "vision", "history", "theme", "limits", "microphone", "translate_to", "work_mode", "glow"}
         self.settings.update({k: v for k, v in data.get("values", {}).items() if k in allowed})
         return self.state()
+
+    # ----- routines and schedules -----
+    def do_routines(self, data):
+        return self.routines.listing()
+
+    def do_save_routine(self, data):
+        saved = self.routines.save(data.get("name", ""), data.get("task", ""))
+        return {"ok": saved}
+
+    def do_forget_routine(self, data):
+        self.routines.forget(data.get("name", ""))
+        return self.routines.listing()
+
+    def offer_schedule(self, item):
+        self.offered = item
+        self._compact(False)
+        self.event.emit(json.dumps({"type": "schedule_offer", "task": item["task"], "kind": item["kind"],
+                                    "when": describe_schedule(item), "typed": item.get("typed", "")}))
+
+    def do_schedule(self, data):
+        """"Every Friday at 6pm" for a task or routine that already exists."""
+        task = str(data.get("task", "")).strip()[:2000]
+        item = parse_schedule(f"{str(data.get('when', '')).strip()} do it")
+        if not task or not item:
+            return {"ok": False}
+        self.routines.add({**item, "task": task, "kind": "task"})
+        return {"ok": True, **self.routines.listing()}
+
+    def do_confirm_schedule(self, data):
+        item, self.offered = self.offered, None
+        if item:
+            self.routines.add({k: v for k, v in item.items() if k != "typed"})
+        return {"ok": bool(item)}
+
+    def do_switch_schedule(self, data):
+        self.routines.switch(data.get("id", ""), bool(data.get("on")))
+        return self.routines.listing()
+
+    def do_remove_schedule(self, data):
+        self.routines.remove(data.get("id", ""))
+        return self.routines.listing()
+
+    def notify(self, title, text):
+        if self.tray:
+            self.tray.showMessage(title, text[:200], self.tray.icon(), 10000)
+        self.send({"type": "notice", "text": f"{title}: {text}"})
+
+    def tick(self, now=None):
+        """Runs every few seconds: fire what is due, report what was missed."""
+        run, missed = self.routines.due(now)
+        for item in missed:
+            what = f"{item['task']} ({describe_schedule(item)})"
+            self.notify("Missed while Kris was closed or asleep", what)
+            if self.settings["history"]:
+                self.history.add(item["task"], "failed", f"Missed: it was due {describe_schedule(item)} and was not run.", [])
+        for item in run:
+            if item["kind"] == "reminder":
+                self.notify("Reminder", item["task"])
+                self._say("Reminder. " + item["task"])
+            else:
+                self.pending.append(item["task"])
+        self.run_pending()
+
+    def run_pending(self):
+        if not self.pending or self.busy or self.listening or not self.settings["signed_in"] or self.settings["signed_in"] == "demo":
+            return
+        task = self.pending.pop(0)
+        self.notify("Running your scheduled task", task)
+        if self.window and not self.window.isVisible():
+            self._reveal()
+        self.event.emit(json.dumps({"type": "scheduled", "task": task}))
 
     def do_history(self, data):
         return self.history.all()
@@ -842,6 +917,13 @@ class Kris(QObject):
         demo_mode = self.settings["signed_in"] == "demo"
         how = data.get("how") or "do"
         self.spoken = bool(data.get("spoken"))
+        scheduled = bool(data.get("scheduled"))
+        routine = self.routines.task_for(task) if how == "do" and not demo_mode else None
+        if routine:
+            task = routine["task"]
+        later = parse_schedule(task) if how == "do" and not demo_mode and not scheduled and not routine else None
+        if later:                                               # you confirm it before it is saved
+            return self.offer_schedule({**later, "typed": task})
         wanted = FILL_REQUEST.search(task) if how == "do" and not demo_mode else None
         if wanted:                                              # shows what goes where before typing anything
             path = self.documents.find(wanted["a"] or wanted["b"])
@@ -862,8 +944,11 @@ class Kris(QObject):
         except ProviderError as error:
             self.send({"type": "done", "status": "failed", "summary": str(error)})
             return
-        self.agent.selection = "" if demo_mode else self.selection
+        self.agent.selection = "" if demo_mode or scheduled else self.selection
         self.agent.reader = None if demo_mode else self.documents.fetch
+        if scheduled:                       # nobody may be watching: start from no window, and wait for your OK
+            self.platform.release_target()
+            self.agent.approval_wait = 30 * 60
         self.busy = True
         self.platform.work_mode = "watch" if self.guiding else self.settings["work_mode"]
         self.background = not self.guiding and self.settings["work_mode"] == "background"
@@ -1091,6 +1176,9 @@ def main():
         print(f"Global hotkeys are unavailable: {error}", file=sys.stderr)
     watcher = QTimer(app, interval=500, timeout=lambda: kris.watch_target())
     watcher.start()
+    clock = QTimer(app, interval=15000, timeout=lambda: kris.tick())
+    clock.start()
+    QTimer.singleShot(4000, lambda: kris.tick())          # after the interface is up, so missed runs are seen
     kris.platform.remember_target()
     kris.window.show()
     sys.exit(app.exec())

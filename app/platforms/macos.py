@@ -30,6 +30,9 @@ class Mac(Platform):
         if app and app.processIdentifier() != os.getpid():
             self.pid, self.name = app.processIdentifier(), str(app.localizedName())
 
+    def release_target(self):
+        self.pid, self.name = 0, ""
+
     def window_title(self) -> str:
         return self.name + (" [files]" if self.name == "Finder" else "")     # opening there can run things
 

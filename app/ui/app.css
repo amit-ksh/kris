@@ -246,3 +246,5 @@ body.compact #win{display:none}
 .fillrow .field{flex:1;min-width:0}
 .fillrow small.warn{color:var(--orange);white-space:normal}
 .left{list-style:none;padding:0 12px;color:var(--ink2);font-size:12px}
+.rrow{gap:8px}
+.rrow .t{min-width:0;overflow:hidden}

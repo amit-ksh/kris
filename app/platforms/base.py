@@ -52,6 +52,7 @@ class Platform:
     work_mode = "auto"
 
     def remember_target(self): ...
+    def release_target(self): ...
     def window_rect(self): return None
     def visible(self, rect) -> bool: return True
     def user_did(self, tool, args, element) -> bool: return False      # without this, guide mode waits for "Next"

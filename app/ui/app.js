@@ -24,6 +24,7 @@ const COPIED=["Translate copied text","Whatever you last copied","globe","#14a38
 const DOCS=[{action:"document",name:"Read a document",sub:"Summarise or question a PDF, bill or photo",icon:"note",c:"#0a84ff"},
  {action:"document",fill:true,name:"Fill the form in front from a document",sub:"You check every value before it is typed",icon:"form",c:"#8b5cf6"}];
 let doc=null;             // the document being worked with
+let routines=[],offer=null;
 let text=null;            // the translation, explanation or plan being shown
 let how="do";             // do it, show me, or preview
 
@@ -51,7 +52,7 @@ function show(name){
   $("tabs").hidden=!S.signed_in;
   $("slot").innerHTML="";
   $("view").innerHTML=`<div class="view"></div>`;
-  ({welcome,home,run:drawRun,history,settings,text:drawText,doc:drawDoc})[name]($("view").firstChild);
+  ({welcome,home,run:drawRun,history,settings,text:drawText,doc:drawDoc,routines:drawRoutines,offer:drawOffer})[name]($("view").firstChild);
 }
 
 /* ---------- sign in ---------- */
@@ -115,7 +116,8 @@ function home(el){
         {action:"summarise",name:"Summarise this",sub:"Selected text",icon:"lines",c:"#0a84ff"}]
         :[...DOCS,{action:"translate",source:"clipboard",name:COPIED[0]+" to "+name,sub:COPIED[1],icon:COPIED[2],c:COPIED[3]}];
       const matching=about.filter(r=>(r.name+r.sub).toLowerCase().includes(s));
-      rows=picked?(typed?matching.concat(rows):matching):rows.concat(matching);
+      const saved=routines.filter(r=>r.name.toLowerCase().includes(s)).map(r=>({task:r.task,name:r.name,sub:"Routine · "+r.task,icon:"spark",c:"#f08c00"}));
+      rows=picked?(typed?matching.concat(rows):matching):saved.concat(rows,matching);
       if(typed){rows.unshift({task:typed,name:typed,sub:"Ask Kris",icon:"play",c:"#14a38c"});sel=0}
       else sel=picked?0:-1;                         // an empty Enter never starts a task; reading your selection is safe
       $("heading").textContent=typed?"Top hit":picked?"Selected text":"Suggestions"}
@@ -139,16 +141,17 @@ function home(el){
   el.querySelectorAll("[data-how]").forEach(b=>b.onclick=()=>{how=b.dataset.how;
     el.querySelectorAll("[data-how]").forEach(x=>x.setAttribute("aria-checked",x===b));$("workgrp").hidden=how!=="do";$("modehint").textContent=hint();q.placeholder=how==="ask"?"Ask about the window in front…":"Ask Kris anything…";q.focus()});
   $("list").classList.add("stagger");draw();q.focus();
+  call("routines").then(r=>{if(r&&view==="home"&&r.routines.length!==routines.length){routines=r.routines;draw()}else if(r)routines=r.routines});
 }
 function level(v){const bars=document.querySelectorAll("#wave i");bars.forEach((b,i)=>{const mid=1-Math.abs(i-20)/22;b.style.height=4+v*30*mid*(.5+Math.random()*.7)+"px"})}
 
 /* ---------- running ---------- */
-function start(task,spoken=false){
+function start(task,spoken=false,scheduled=false){
   if(!task||(run&&!run.result))return;
   const way=spoken&&how==="preview"?"do":how;       // something said aloud is meant to happen
   if((way==="preview"||way==="ask")&&S.signed_in!=="demo")return look(way,task);
   run={task,steps:[],notes:[],card:null,result:null,thinking:true,undo:false};mark("thinking");state("Working","busy");$("pilltext").textContent="Thinking…";$("pillsub").textContent=task;
-  show("run");call("run",{task,how:way,spoken});
+  show("run");call("run",{task,how:way,spoken,scheduled});
 }
 /* a plan or an answer: text only, nothing on the computer changes */
 function look(action,task){run=null;text={action,task,waiting:true};mark("thinking");show("text");return call(action,{task})}
@@ -257,6 +260,32 @@ function docEvent(ev){
   mark(ev.type==="document_error"?"":"done");show("doc");
 }
 
+/* ---------- routines and schedules ---------- */
+async function drawRoutines(el){
+  title("Routines");
+  const data=await call("routines");if(view!=="routines")return;routines=data.routines;
+  el.innerHTML=`<p class="group">Saved routines</p>${data.routines.length?`<div class="box">${data.routines.map((r,i)=>`<div class="set rrow"><span class="t">${esc(r.name)}<small>${esc(r.task)}</small></span><button class="b sm primary" data-run="${i}">Run</button><button class="b sm" data-when="${i}">Schedule</button><button class="b sm" data-drop="${i}">Delete</button></div>`).join("")}</div>`:`<p class="below">Open a task in History and choose Save as routine. Then type or say its name to run it.</p>`}
+    <div id="whenbox"></div>
+    <p class="group">Scheduled</p>${data.schedules.length?`<div class="box">${data.schedules.map((s,i)=>`<div class="set rrow"><span class="t">${esc(s.task)}<small>${esc(s.when)}${s.kind==="reminder"?" · reminder":""}</small></span><button class="sw" role="switch" data-on="${i}" aria-checked="${s.on}" aria-label="Schedule on"></button><button class="b sm" data-gone="${i}">Delete</button></div>`).join("")}</div>`:`<p class="below">Try “clean up Downloads every Friday at 6pm” or “remind me to call home in 20 minutes”.</p>`}
+    <p class="below">Schedules run only while Kris is running. A missed one is reported, not run late.</p>`;
+  el.onclick=async e=>{const t=e.target.closest("button");if(!t)return;const d=t.dataset;
+    if(d.run!==undefined){how="do";return start(data.routines[+d.run].task)}
+    if(d.drop!==undefined){await call("forget_routine",{name:data.routines[+d.drop].name});return show("routines")}
+    if(d.gone!==undefined){await call("remove_schedule",{id:data.schedules[+d.gone].id});return show("routines")}
+    if(d.on!==undefined){const s=data.schedules[+d.on];await call("switch_schedule",{id:s.id,on:!s.on});return show("routines")}
+    if(d.when!==undefined){const r=data.routines[+d.when];$("whenbox").innerHTML=`<form class="note" id="whenform"><input class="field" id="when" autocomplete="off" aria-label="When" placeholder="every friday at 6pm · every day at 9am"><button class="b sm primary">Set</button></form>`;$("when").focus();
+      $("whenform").onsubmit=async x=>{x.preventDefault();const made=await call("schedule",{task:r.task,when:$("when").value});if(made.ok){toast("Scheduled");show("routines")}else toast("Try “every friday at 6pm” or “every day at 9am”.")}}};
+}
+function drawOffer(el){
+  if(!offer)return home(el);
+  title(offer.kind==="reminder"?"Set a reminder?":"Schedule this?");
+  el.innerHTML=`<div class="card"><div class="head">${ico("note","#0a84ff")}<h3>${esc(offer.task)}</h3></div><p class="pad">${esc(offer.when)}</p>
+    <p class="pad below">${offer.kind==="reminder"?"Kris shows a notification then.":"Risky steps will wait for your OK."} Kris must be running.</p>
+    <div class="two"><button class="b" id="no">Cancel</button><button class="b primary" id="yes">${offer.kind==="reminder"?"Remind me":"Schedule"}</button></div></div>`;
+  $("no").onclick=()=>{offer=null;show("home")};
+  $("yes").onclick=async()=>{await call("confirm_schedule");offer=null;toast("Saved");show("routines")};$("yes").focus();
+}
+
 /* ---------- history ---------- */
 async function history(el){
   title("History");
@@ -268,10 +297,16 @@ async function history(el){
     :`<div class="empty"><div class="mark"></div>No tasks yet.${S.signed_in==="demo"?"<br><small>Demo tasks are not saved.</small>":""}</div>`;
   el.onclick=async e=>{
     const again=e.target.closest("[data-again]");if(again)return start(items[+again.dataset.again].task);
+    const save=e.target.closest("[data-save]");
+    if(save){const task=items[+save.dataset.save].task,f=document.createElement("form");f.className="note";
+      f.innerHTML=`<input class="field" autocomplete="off" aria-label="Routine name" placeholder="Name it, such as start my day"><button class="b sm primary">Save</button>`;
+      save.parentNode.append(f);save.disabled=true;const name=f.querySelector("input");name.focus();
+      f.onsubmit=async x=>{x.preventDefault();const r=await call("save_routine",{name:name.value,task});if(r.ok){toast("Saved. Type or say its name to run it.");f.remove()}};return}
+    if(e.target.closest("form"))return;
     const b=e.target.closest(".item");
     if(b){const open=b.nextElementSibling?.classList.contains("detail");el.querySelectorAll(".detail").forEach(d=>d.remove());
       if(!open){const h=items[+b.dataset.i],d=document.createElement("div");d.className="detail";
-        d.innerHTML=`<ul>${(h.steps||[]).map(x=>`<li>${esc(x)}</li>`).join("")||"<li>No actions were taken.</li>"}</ul><p>${esc(h.summary)}</p><button class="b sm primary" data-again="${+b.dataset.i}">Run again</button>`;b.after(d)}
+        d.innerHTML=`<ul>${(h.steps||[]).map(x=>`<li>${esc(x)}</li>`).join("")||"<li>No actions were taken.</li>"}</ul><p>${esc(h.summary)}</p><button class="b sm primary" data-again="${+b.dataset.i}">Run again</button> <button class="b sm" data-save="${+b.dataset.i}">Save as routine</button>`;b.after(d)}
       return}
     if(e.target.closest("#clear")){await call("clear_history");show("history")}};
 }
@@ -313,6 +348,8 @@ function on(ev){
   if(/^(document|fill)/.test(ev.type))return docEvent(ev);
   if(ev.type==="level"){const p=$("pill");if(p.classList.contains("listening")){p.querySelectorAll(".beats i").forEach((b,i)=>b.style.transform=`scaleY(${Math.min(1,.22+ev.value*(1.1-Math.abs(i-1.5)*.25)*(.6+Math.random()*.7))})`);return}return level(ev.value)}
   if(ev.type==="island"){if(!run||run.result)$("pillsub").textContent=ev.talking?"Conversation":"";$("pill").classList.toggle("listening",ev.listening);$("pill").classList.toggle("talking",!!ev.talking);$("pilltext").textContent=ev.text;if(!ev.listening)$("pill").querySelectorAll(".beats i").forEach(b=>b.style.transform="");return}
+  if(ev.type==="schedule_offer"){run=null;offer=ev;mark();return show("offer")}
+  if(ev.type==="scheduled"){run=null;how="do";return start(ev.task,false,true)}
   if(ev.type==="selection"){S.selection=ev.selection;if(view==="home"){const typed=$("q")?.value||"";show("home");if(typed){$("q").value=typed;$("q").dispatchEvent(new Event("input"))}}else if(ev.selection&&(!run||run.result)){if(run)run=null;show("home")}return}
   if(ev.type==="text_result"){if(!text)return;text={...text,...ev,waiting:false};mark(ev.ok?"done":"");state(ev.ok?"Done":"Failed",ev.ok?"ok":"bad");if(view==="text")show("text");return}
   if(ev.type==="heard"){micOff();mark();state("Ready");

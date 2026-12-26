@@ -174,6 +174,10 @@ class Windows(Platform):
     def thread(self):
         return auto.UIAutomationInitializerInThread()
 
+    def release_target(self):
+        """Forget the window: a task nobody is watching must open what it needs, not use yours."""
+        self.target, self.box = 0, (0, None)
+
     def remember_target(self):
         hwnd = user32.GetForegroundWindow()
         if hwnd and pid_of(hwnd) != os.getpid() and self._title(hwnd) not in ("", "Program Manager"):

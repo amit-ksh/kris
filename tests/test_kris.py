@@ -1,3 +1,4 @@
+import datetime
 import json
 import pathlib
 import tempfile
@@ -8,7 +9,7 @@ import unittest
 
 from pynput import keyboard
 
-from app import demo, documents, feather, local, safety, talk, translate, voice
+from app import demo, documents, feather, local, routines, safety, talk, translate, voice
 from app.hotkeys import Chord
 from app import providers
 from app.agent import Agent
@@ -475,6 +476,50 @@ class Documents(unittest.TestCase):
         self.assertIn("from the document", asked[1])
         self.assertIn("<document>", script.seen[-1][-3]["content"] + script.seen[-1][-1]["content"] + str(script.seen[-1]))
         self.assertEqual(platform.actions, [("type", "Name", "Meera")])
+
+class Schedules(unittest.TestCase):
+    NOW = datetime.datetime(2026, 12, 25, 14, 0)          # a Friday afternoon
+
+    def parsed(self, phrase):
+        item = routines.parse(phrase, self.NOW)
+        return item and (item["kind"], item["task"], routines.describe(item))
+
+    def test_later_is_understood_in_english_and_hinglish(self):
+        for phrase, expected in (
+                ("Clean up Downloads every Friday", ("task", "Clean up Downloads", "Every Friday at 10:00")),
+                ("every day at 9:30am open my planner", ("task", "open my planner", "Every day at 09:30")),
+                ("har shukravar Downloads saaf karo", ("task", "Downloads saaf karo", "Every Friday at 10:00")),
+                ("remind me to call home in 20 minutes", ("reminder", "call home", "Once, Fri 25 Dec at 14:20")),
+                ("remind me at 5 to stretch", ("reminder", "stretch", "Once, Fri 25 Dec at 17:00")),
+                ("mujhe 10 minute mein yaad dilana chai", ("reminder", "chai", "Once, Fri 25 Dec at 14:10")),
+                ("back up my notes tomorrow at 8", ("task", "back up my notes", "Once, Sat 26 Dec at 08:00"))):
+            self.assertEqual(self.parsed(phrase), expected, phrase)
+
+    def test_ordinary_tasks_are_not_taken_for_schedules(self):
+        for phrase in ("open calculator", "write 'gym every day' in my notes and save", "find the daily report",
+                       "email the team about the meeting at 6pm", "remind me", "every friday"):
+            self.assertIsNone(routines.parse(phrase, self.NOW), phrase)
+
+    def test_due_runs_once_and_missed_ones_are_not_run_late(self):
+        store = routines.Routines(tmp())
+        store.add(routines.parse("tidy every day at 3pm", self.NOW))
+        self.assertEqual(store.due(self.NOW), ([], []))
+        run, missed = store.due(self.NOW.replace(hour=15, minute=1))
+        self.assertEqual((len(run), missed), (1, []))
+        self.assertEqual(store.due(self.NOW.replace(hour=15, minute=2)), ([], []))
+        run, missed = store.due(self.NOW + datetime.timedelta(days=3, hours=5))
+        self.assertEqual((run, len(missed)), ([], 1))
+        number = store.schedules.all()[0]["id"]
+        store.switch(number, False)
+        self.assertEqual(store.due(self.NOW + datetime.timedelta(days=30)), ([], []))
+
+    def test_a_routine_runs_by_its_name(self):
+        store = routines.Routines(tmp())
+        self.assertTrue(store.save("Start my day", "Open Notepad and write today's list"))
+        for said in ("start my day", "Start my day.", "run start my day", "start my day chalao"):
+            self.assertEqual((store.task_for(said) or {}).get("name"), "Start my day", said)
+        self.assertIsNone(store.task_for("start my day by opening mail"))
+        self.assertFalse(store.save("  ", "x"))
 
 class FeatherMoods(unittest.TestCase):
     MOODS = ("think", "read", "move", "type", "click", "keys", "open", "scroll", "files", "ask", "wait", "listen", "done", "fail", "point")
