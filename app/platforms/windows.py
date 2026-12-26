@@ -85,6 +85,15 @@ def first_video(links: list):
     length = re.compile(r"\d+ (seconds?|minutes?|hours?|सेकंड|मिनट|घंटे)", re.I)
     return next(((name, control) for name, control in links if length.search(name)), None)
 
+def overlap(a, b) -> int:
+    """The area two rectangles (left, top, right, bottom) share."""
+    return max(0, min(a[2], b[2]) - max(a[0], b[0])) * max(0, min(a[3], b[3]) - max(a[1], b[1]))
+
+def rect_of(hwnd) -> tuple:
+    box = wintypes.RECT()
+    user32.GetWindowRect(hwnd, ctypes.byref(box))
+    return (box.left, box.top, box.right, box.bottom)
+
 def same_text(a, b) -> bool:
     return (a or "").replace("\r\n", "\n").replace("\r", "\n") == b.replace("\r\n", "\n")
 
@@ -137,6 +146,7 @@ class Windows(Platform):
     working: list = []
     keyboard = threading.RLock()
     opening = threading.Lock()
+    popup_owner: dict = {}          # menu or dialog -> the task whose click or key opened it
     _mine = 0                       # tick of the last input Kris itself sent, whichever task sent it
 
     def __init__(self):
@@ -152,6 +162,8 @@ class Windows(Platform):
     def release(self):
         if self in Windows.working:
             Windows.working.remove(self)
+        for hwnd in [h for h, task in Windows.popup_owner.items() if task is self]:
+            del Windows.popup_owner[hwnd]
 
     def taken(self) -> set:
         return {other.target for other in list(Windows.working) if other is not self and other.target}
@@ -174,10 +186,38 @@ class Windows(Platform):
         while not Windows.keyboard.acquire(timeout=0.2):
             if self.on_wait:
                 self.on_wait(True)
+        before = self._beside()
         try:
             yield
         finally:
+            for hwnd in self._beside() - before:        # whatever just appeared is this task's doing
+                Windows.popup_owner[hwnd] = self
             Windows.keyboard.release()
+
+    def _beside(self) -> set:
+        """The visible windows of the program being worked in."""
+        found, program = set(), pid_of(self.target) if self.target else 0
+
+        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        def each(hwnd, _):
+            if program and user32.IsWindowVisible(hwnd) and pid_of(hwnd) == program:
+                found.add(hwnd)
+            return True
+
+        user32.EnumWindows(each, 0)
+        return found
+
+    def _anothers(self, hwnd, taken) -> bool:
+        """Is this menu or dialog part of another task's window?"""
+        if hwnd in taken or user32.GetWindow(hwnd, 4) in taken:
+            return True
+        opener = Windows.popup_owner.get(hwnd)
+        if opener is not None:
+            return opener is not self
+        if user32.GetWindow(hwnd, 4) == self.target:
+            return False
+        here, mine = rect_of(hwnd), rect_of(self.target)        # no owner to ask: whose window is it on?
+        return any(overlap(here, rect_of(other)) > overlap(here, mine) for other in taken)
 
     def user_active(self, quiet: float = QUIET) -> bool:
         return idle_seconds() < quiet and last_input() > self._mine + 60
@@ -306,7 +346,7 @@ class Windows(Platform):
 
         @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
         def each(hwnd, _):
-            if hwnd in taken or user32.GetWindow(hwnd, 4) in taken:      # another task's menu or dialog
+            if self._anothers(hwnd, taken):
                 return True
             if hwnd != self.target and user32.IsWindowVisible(hwnd) and pid_of(hwnd) == pid_of(self.target):
                 kind = ctypes.create_unicode_buffer(256)

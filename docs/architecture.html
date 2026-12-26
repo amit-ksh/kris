@@ -52,14 +52,14 @@ footer{padding:60px 0 40px;color:var(--mut);font-size:12.5px}
 <h2>Providers <i>and limits</i></h2>
 <div style="overflow-x:auto"><table><tr><th></th><th>Sarvam, the default</th><th>Your own agent</th></tr>
 <tr><td>Endpoint</td><td>api.sarvam.ai/v2</td><td>Any OpenAI-compatible server</td></tr>
-<tr><td>Models</td><td>sarvam-105b-conversations, gemma4 for screenshots</td><td>Yours, with tool calling</td></tr>
+<tr><td>Models</td><td>sarvam-105b-conversations; gemma4 for screenshots; glm5.3-flash for drawings</td><td>Yours, with tool calling</td></tr>
 <tr><td>Key</td><td>System keychain or SARVAM_API_KEY</td><td>System keychain, optional for local</td></tr>
-<tr><td>Daily limits</td><td>40 tasks, 400 requests, 400,000 tokens. Editable, counted on this computer</td><td>None. The step limit still applies</td></tr></table></div>
+<tr><td>Daily limits</td><td>40 tasks, 400 requests, 400,000 tokens, 60 document pages. Editable, counted on this computer</td><td>None. The step limit still applies</td></tr></table></div>
 
 <h2>The safety <i>gate</i></h2>
 <div class="lane">
-  <div class="surface"><b>Refuse</b>Password, OTP and card fields. Banking pages. Shells, terminals and REPLs.</div>
-  <div class="surface"><b>Ask</b>Send, pay, delete, submit. Moving files. Replacing text already there. Enter in chat or mail. Using the browser address bar.</div>
+  <div class="surface"><b>Refuse</b>Password, OTP and card fields. Banking pages. Typing into terminals. Destructive commands. Running a program by opening it.</div>
+  <div class="surface"><b>Ask</b>Send, pay, delete, submit. Moving files. Replacing text already there. Enter in chat or mail. The browser address bar. Opening a file, or an address the model chose. Any command that changes something.</div>
   <div class="surface"><b>Allow</b>Reading, opening apps, scrolling, listing files and other ordinary actions.</div>
 </div>
 <p class="sub" style="margin-top:16px">Limits: an icon-only or oddly named button can slip past label matching, and a terminal inside another app is not recognised.</p>
@@ -73,7 +73,10 @@ footer{padding:60px 0 40px;color:var(--mut);font-size:12.5px}
 <tr><td>Selected text</td><td>Only when you pick an action, or a task refers to it</td><td>Sarvam translation or your chat provider</td></tr>
 <tr><td>Result text</td><td>Spoken replies on, or in a conversation</td><td>Sarvam text-to-speech</td></tr>
 <tr><td>A document you pick</td><td>After you agree</td><td>Sarvam Document AI, then the chat provider</td></tr>
-<tr><td>Tasks, steps, approvals</td><td>Only with the phone remote on</td><td>Your paired phone</td></tr></table></div>
+<tr><td>Tasks, steps, approvals</td><td>Only with the phone remote on</td><td>Your paired phone</td></tr>
+<tr><td>What to draw or sing about</td><td>When you ask</td><td>A Sarvam-hosted model, then text-to-speech for songs</td></tr>
+<tr><td>What a command prints</td><td>Only with terminal commands on</td><td>Chat provider</td></tr>
+<tr><td>What you search or play</td><td>When you ask</td><td>Google or YouTube, in your own browser</td></tr></table></div>
 
 <h2>More ways <i>to use it</i></h2><p class="sub">Each one goes through the same safety gate.</p>
 <div class="lane">
@@ -81,13 +84,17 @@ footer{padding:60px 0 40px;color:var(--mut);font-size:12.5px}
   <div class="surface"><b>Documents and forms</b>Sarvam Document AI reads a PDF or photo after you agree. Form values are shown before they are typed, and nothing is submitted.</div>
   <div class="surface"><b>Routines and clones</b>Saved routines and schedules. Up to three tasks at once, one keyboard taken in turns, never two in one window.</div>
   <div class="surface"><b>Phone and Android</b>A paired phone on your own network, over HTTPS. A separate Android app that only points.</div>
+  <div class="surface"><b>Everyday</b>Play on YouTube, search, open sites, volume, playback, window keys and screenshots, as fixed steps with no model deciding.</div>
+  <div class="surface"><b>Create</b>Line drawings in Paint or Excalidraw from SVG, saved to Pictures. Original songs, spoken and then re-pitched to a melody.</div>
+  <div class="surface"><b>Terminal</b>Off by default. No shell, listed developer tools only, destructive forms refused, changes approved at the computer.</div>
 </div>
 
 <h2>Tested <i>and not</i></h2>
 <div class="lane">
-  <div class="surface"><b>Tested</b>53 offline tests, 40 window checks and a click-through of the packaged app. Live runs with Sarvam on a practice form, Calculator, a practice mail page in Edge, sign-in, voice from a generated sentence and two own-agent setups. The packaged Windows app.</div>
-  <div class="surface"><b>Not tested</b>macOS on a Mac. Speech from a real microphone. A signed-in mail account. Ollama or LM Studio.</div>
+  <div class="surface"><b>Tested</b>122 offline tests, 62 checks of the interface off-screen, and checks on a real Windows desktop with Sarvam: practice forms, File Explorer, Calculator, Edge, Notepad, Paint, Excalidraw, YouTube, a search in Chrome, dictation, form filling from a picture and two tasks at once. The packaged app.</div>
+  <div class="surface"><b>Not tested</b>macOS on a Mac. Speech from a real microphone. The phone remote from a real phone, and the Android app on one. A signed-in mail account. Excel, Firefox, Ollama or LM Studio.</div>
 </div>
+<p class="sub" style="margin-top:16px">Not reliable every time: tasks that press many buttons in a row, such as a sum on Calculator.</p>
 <footer>Kris · Built with Sarvam AI</footer>
 </div>
 <script>
@@ -96,15 +103,15 @@ const W=150,H=60,map=document.getElementById("map"),wires=document.getElementByI
 const N={user:[250,35,"You","voice or text",["Speak or type a task","Approve, decline, answer or stop"]],
  ui:[250,170,"Interface","bar · steps · cards",["HTML inside QtWebEngine","Sign-in, ask, live steps, approvals, history, settings","Model text is always escaped"]],
  shell:[470,170,"Shell","main.py",["Window, tray, global hotkeys","Feather pointer, work modes, pill","Bridge between interface and agent"]],
- voice:[470,270,"Voice","voice.py",["Push-to-talk, up to 29 seconds","Spoken replies"]],
+ voice:[470,270,"Voice","voice.py",["Push-to-talk, up to 29 seconds","Conversation and dictation","Spoken replies and songs"]],
  agent:[470,370,"Agent loop","agent.py",["One tool call per turn","Step limit, repeat detection, instant stop","Corrections apply before the next action","Only the newest screen is sent"]],
  safe:[250,370,"Safety gate","safety.py",["Allow, ask or refuse","Code, not the model"]],
- tools:[250,480,"Tools","screen · files",["get_screen, click, type_text, press_keys, scroll, open_app","list_files, move_files, delete_files","No shell tool"]],
+ tools:[250,480,"Tools","screen · files",["get_screen, click, type_text, press_keys, scroll, open_app","list_files, move_files, delete_files, open_file","draw, play_video, open_website, control","run_command only when switched on; never a shell"]],
  plat:[40,480,"Platform","Windows · macOS",["UI Automation on Windows","Accessibility API on macOS (untested)","Screenshots of the target window only"]],
  files:[40,370,"Files","inside user folders",["Never overwrites","Deletes go to the Recycle Bin","Moves can be undone"]],
  store:[40,170,"Storage","keys · limits",["Keys in the system keychain","Settings, history and usage on disk"]],
  sv:[665,270,"Sarvam voice","saaras · bulbul",["saaras:v4 speech to text","bulbul:v3 text to speech"]],
- llm:[665,370,"Sarvam chat","sarvam-105b-conversations",["The default provider","gemma4 reads screenshots","Daily limits apply"]],
+ llm:[665,370,"Sarvam chat","sarvam-105b-conversations",["The default provider","gemma4 reads screenshots","glm5.3-flash draws","Daily limits apply"]],
  own:[665,480,"Your agent","OpenAI-compatible",["Local (Ollama, LM Studio) or hosted","https required unless localhost"]]};
 for(const [id,[x,y,t,s]] of Object.entries(N))map.insertAdjacentHTML("beforeend",`<button class="node" id="n-${id}" style="left:${x}px;top:${y}px">${t}<small>${s}</small></button>`);
 /* each wire is routed so it never crosses a block */

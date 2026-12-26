@@ -443,6 +443,11 @@ class Documents(unittest.TestCase):
                            get=lambda url, **kw: self.reply({"status": "failed", "error": {"message": "unreadable"}}), pause=lambda s: None)
         self.assertEqual(documents.read("k", self.file("n.txt", "plain")), ("plain", 0))
 
+    def test_a_label_is_not_listed_as_a_box_left_for_you(self):
+        boxes, left = documents.fields_of([Element(1, "text", "Password"), Element(2, "textbox", "Password", "", True),
+                                           Element(3, "textbox", "Name"), Element(4, "button", "Change PIN")])
+        self.assertEqual(([b.name for b in boxes], [name for name, _ in left]), (["Name"], ["Password"]))
+
     def test_only_what_the_document_says_is_ticked_and_secrets_are_left(self):
         boxes = [Element(1, "textbox", "Name"), Element(2, "textbox", "City"), Element(3, "textbox", "Password"),
                  Element(4, "textbox", "Phone", "123"), Element(5, "checkbox", "Agree"), Element(6, "textbox", "Country")]
@@ -541,6 +546,12 @@ class SharedComputer(unittest.TestCase):
             self.assertEqual(two.target, 101)
         finally:
             one.release()
+
+    def test_a_menu_is_placed_with_the_window_it_is_on(self):
+        from app.platforms.windows import overlap
+        menu, left, right = (400, 700, 560, 740), (100, 100, 700, 900), (800, 100, 1400, 900)
+        self.assertGreater(overlap(menu, left), overlap(menu, right))
+        self.assertEqual(overlap(menu, right), 0)
 
     def test_only_one_task_has_the_keyboard_at_a_time(self):
         from app.platforms.windows import Windows

@@ -88,6 +88,8 @@ def fields_of(elements: list) -> tuple:
     """(boxes that may be filled, things left for you with the reason)."""
     open_boxes, left = [], []
     for element in elements:
+        if element.role not in ("textbox", "combobox", "document", "checkbox", "radio") and not element.password:
+            continue                                    # a label that says "Password" is not a box
         label = element.name or f"{element.role} {element.id}"
         if element.password or safety.SECRET_LABEL.search(element.name or ""):
             left.append((label, "passwords, OTPs and card details are yours to type"))

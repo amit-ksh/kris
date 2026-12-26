@@ -87,6 +87,30 @@ if "grid" in sys.argv[2:]:                  # a small sheet, a list to double-cl
     layout.addRow(files)
     window.resize(460, 620)
 
+twin = next((a[5:] for a in sys.argv[2:] if a.startswith("twin:")), "")
+if twin:                                  # a second window of the same program, for two tasks in one app
+    other = QWidget()
+    other.setWindowTitle(twin)
+    other.resize(460, 280)
+    rows = QFormLayout(other)
+    other_name, other_email = QLineEdit(), QLineEdit()
+    other_log, other_out = {"saved": None, "sent": 0}, out.with_name(out.stem + "-twin.json")
+    for label, field in (("Name", other_name), ("Email", other_email)):
+        field.setAccessibleName(label)
+        rows.addRow(label, field)
+
+    def on_other_save():
+        other_log["saved"] = {"name": other_name.text(), "email": other_email.text()}
+        other_out.write_text(json.dumps(other_log))
+
+    other_save = QPushButton("Save")
+    other_save.clicked.connect(on_other_save)
+    rows.addRow(other_save)
+    other_out.write_text(json.dumps(other_log))
+    other.move(900, 120)
+    window.move(120, 120)
+    other.show()
+
 out.write_text(json.dumps(log))
 if "quiet" in sys.argv:                  # appear without taking the keyboard from whoever is working
     window.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)

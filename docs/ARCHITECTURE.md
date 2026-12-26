@@ -21,7 +21,7 @@ flowchart LR
     SHELL --> STORE["settings, keychain, usage, history"]
   end
   AGENT <--> PROV["providers.py"]
-  PROV <--> SARVAM["Sarvam: sarvam-105b-conversations, gemma4"]
+  PROV <--> SARVAM["Sarvam: sarvam-105b-conversations, gemma4, glm5.3-flash"]
   PROV <--> OWN["Your own OpenAI-compatible agent"]
   VOICE <--> SV["Sarvam: saaras:v4, bulbul:v3"]
   DOCS <--> SD["Sarvam Document AI"]
@@ -37,7 +37,10 @@ flowchart LR
 | `app/main.py` | Frameless window, tray and notifications, single instance, global hotkeys, work modes, compact pill, UI bridge |
 | `app/cursor.py`, `app/feather.py` | Kris's own pointer (a peacock feather), how it travels and how it moves in each situation |
 | `app/ui/` | Sign-in, ask, live steps, approvals, history, settings. Light, dark or automatic; the window is only as tall as its content |
-| `app/local.py` | Commands that need no model: open an app, scroll, press keys |
+| `app/local.py`, `app/everyday.py` | Requests that need no model: open, scroll, keys, play, search, volume, drawing |
+| `app/commands.py` | The rules for terminal commands, and running them |
+| `app/draw.py`, `app/svg.py` | Line art to mouse strokes, and saved copies |
+| `app/sing.py` | Original songs, re-pitched to a melody |
 | `app/agent.py` | One tool call per turn, approvals, questions, stop, step limit |
 | `app/tools.py` | Tool schemas given to the model |
 | `app/safety.py` | Allow, ask or refuse. Plain code |
@@ -281,15 +284,22 @@ Settings, history and usage stay in `%APPDATA%\Kris` (macOS: `~/Library/Applicat
 
 | Check | State |
 |---|---|
-| `python -m unittest discover -s tests -t .` | 53 offline tests |
+| `python -m unittest discover -s tests -t .` | 122 offline tests, including the refusals for terminal commands |
+| `python -m tests.offscreen_ui` | 62 checks: the real interface drawn off-screen: every view, voice, documents, schedules, clones, the phone page, commands, songs; takes no focus |
 | `python -m tests.live_e2e` | 17 checks: real app and Sarvam on a practice window and folder: tasks, correction, selection, translation, hold-to-talk |
 | `python -m tests.live_apps` | 29 checks: cells, double-click, right-click menu, File Explorer, Calculator, Edge (including selected text), focus, sign-in, voice from the mic button, own agent |
 | `python -m tests.live_ui` | 40 checks: work modes, question card, Stop, correction, tap and hold, selected text, keys, delete, scroll, settings, limits, history, window, tray, notification, second launch, mic and expiry (scripted model, no credit) |
-| `python -m tests.offscreen_ui` | 13 checks: the real interface with Qt drawing off-screen (choices, preview, local command, glow, scan, guide); takes no focus |
+| `python -m tests.live_features` | 8 checks: dictation into a practice box, and two tasks at once in two programs |
+| `python -m tests.live_desktop` | 20 checks: dictation into Notepad and a browser, a form filled from a picture, opening a file, two tasks in two windows of one program, a search in the default browser |
+| `python -m tests.live_creative` | 7 checks: drawings in Paint and Excalidraw, saved to Pictures |
+| `python -m tests.live_everyday` | 7 checks: YouTube, pause, minimise, maximise, volume, screenshot |
 | `python -m tests.live_packaged` | 6 checks: clicks through the demo in `Kris.exe` and reopens it, the way a user would |
+| `python android/build.py test --live` | 10 checks of the Android app's logic on a computer |
 | Window tests | Take keyboard focus: do not type while they run |
-| Packaged `Kris.exe` | Built and launched |
+| Packaged `Kris.exe` | Built, launched and clicked through |
+| Multi-step button pressing | Not reliable every time: a sum on Calculator has failed in some runs |
 | Spoken input from a real microphone | Not verified: the test signal was near silent. Kris now says so, and Settings can pick another microphone |
 | A signed-in mail account | Not tested; mail was a practice page in real Edge |
 | Own agent | A separate local server, and `qwen38-27b` through a compatible endpoint. No Ollama or LM Studio |
 | macOS | Offline tests and the adapter import pass on GitHub's Mac runner. **Never used on a real Mac** |
+| Phone remote and Android | Tested on this computer only. **Not tried on a real phone** |
