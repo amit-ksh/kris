@@ -4,6 +4,8 @@ A desktop assistant for Windows and macOS. Say a task in Hindi, English or both,
 
 Built with Sarvam AI for the Sarvam Year-End Hackathon, track: Stop Procrastinating.
 
+**Website:** https://amit-ksh.github.io/kris/
+
 ## Download (Windows)
 
 Get `Kris-windows.zip` from the [Releases page](https://github.com/amit-ksh/kris/releases), unzip it and run `Kris\Kris.exe`. No Python needed.
