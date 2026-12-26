@@ -19,7 +19,7 @@ os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--disable-gpu --log-level=3
 
 from PySide6.QtWidgets import QApplication
 
-from app import local, main, voice
+from app import documents, local, main, voice
 from app.config import Settings
 from app.platforms.base import Element, Platform, Snapshot
 
@@ -233,6 +233,43 @@ pump(1.0)
 check("approval: the microphone stays off", not kris.recorder.on)
 js("document.getElementById('no')?.click()")
 until(done, 10)
+
+# A document: the picker and Sarvam are stood in for, the flow and the typing are real
+paper = work / "resume.pdf"
+paper.write_bytes(b"%PDF practice")
+kris.choose_file = lambda: str(paper)
+documents.read = lambda key, path: ("Meera Example lives in Pune.", 1)
+
+class Reader(Script):
+    def about(self, question, name, document, rule=""):
+        return "It is Meera's resume."
+
+    def form(self, fields, document):
+        return {1: "Meera Example"}
+
+kris.platform.snapshot = lambda: Snapshot("Practice", [Element(1, "textbox", "Name", "", False, (230, 200, 400, 30), object()),
+                                                       Element(2, "textbox", "Password", "", True, (230, 240, 400, 30), object()),
+                                                       Element(3, "button", "Submit", "", False, (230, 290, 120, 30), object())])
+kris.provider = lambda: Reader()
+kris.settings.update({"speak": False})
+events.clear()
+kris.platform.did.clear()
+js("window.kris.show('home')")
+pump(0.3)
+js("[...document.querySelectorAll('#list .item')].find(b=>b.textContent.includes('Read a document')).click()")
+check("document: says it will be sent before sending", until(lambda: "Send this file to Sarvam" in (js("document.getElementById('view').innerText") or ""), 8)
+      and not any(e["type"] == "document" for e in events))
+js("document.getElementById('yes').click()")
+check("document: read after you agree", until(lambda: js("!!document.getElementById('sum')"), 10))
+js("document.getElementById('sum').click()")
+check("document: summarised", until(lambda: "resume" in (js("document.querySelector('.answer')?.innerText") or ""), 10))
+js("document.getElementById('fillit').click()")
+check("form: shows each value before filling", until(lambda: js("!!document.getElementById('go')"), 10) and not kris.platform.did
+      and js("document.querySelector('[data-val]').value") == "Meera Example")
+kris.window.grab().save(str(shots / "off_fill.png"))
+js("document.getElementById('go').click()")
+check("form: fills the ticked box and never submits", until(lambda: "Filled: Name" in (js("document.querySelector('.answer')?.innerText") or ""), 10)
+      and kris.platform.did == [("type", "Meera Example")], str(kris.platform.did))
 
 print(f"\n{sum(results.values())}/{len(results)} passed")
 sys.exit(0 if all(results.values()) else 1)

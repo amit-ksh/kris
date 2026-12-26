@@ -33,6 +33,7 @@ TOOLS = [
           moves={"type": "array", "items": {"type": "object", "properties": {"from": STR, "to": {"type": "string", "description": "Full new path including the file name"}}, "required": ["from", "to"]}}),
     _tool("delete_files", "Move files to the Recycle Bin.", paths={"type": "array", "items": STR}),
     _tool("read_selection", "Read the text the user had selected when they called you. Use it only if the task refers to it."),
+    _tool("read_document", "Read a PDF, photo of a page, Word or text file in the user's folders, such as documents/bill.pdf.", path=STR),
     _tool("ask_user", "Ask the user one short question when the task is unclear.", question=STR),
     _tool("finish", "End the task with a short summary for the user.", summary=STR),
 ]

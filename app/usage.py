@@ -4,7 +4,7 @@ import json
 import threading
 from .config import data_dir
 
-ZERO = {"tasks": 0, "requests": 0, "tokens": 0, "stt_seconds": 0, "tts_chars": 0, "translate_chars": 0}
+ZERO = {"tasks": 0, "requests": 0, "tokens": 0, "stt_seconds": 0, "tts_chars": 0, "translate_chars": 0, "doc_pages": 0}
 
 class LimitReached(Exception):
     pass
@@ -38,5 +38,6 @@ class Usage:
             return
         data, limits = self.today(), self.settings["limits"]
         for key in keys:
-            if data[key] >= limits[key]:
+            used = data["doc_pages"] if key == "pages" else data[key]
+            if used >= limits[key]:
                 raise LimitReached(f"Today's {key} limit ({limits[key]:,}) is reached. Raise it in Settings or try tomorrow.")

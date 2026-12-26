@@ -21,6 +21,9 @@ const SUGGEST=[
  ["Organise photos","Sort my Pictures into folders by year","image","#f59e0b"],
  ["Draft an email","Write a polite follow-up email in this window","mail","#f43f5e"]];
 const COPIED=["Translate copied text","Whatever you last copied","globe","#14a38c"];
+const DOCS=[{action:"document",name:"Read a document",sub:"Summarise or question a PDF, bill or photo",icon:"note",c:"#0a84ff"},
+ {action:"document",fill:true,name:"Fill the form in front from a document",sub:"You check every value before it is typed",icon:"form",c:"#8b5cf6"}];
+let doc=null;             // the document being worked with
 let text=null;            // the translation, explanation or plan being shown
 let how="do";             // do it, show me, or preview
 
@@ -48,7 +51,7 @@ function show(name){
   $("tabs").hidden=!S.signed_in;
   $("slot").innerHTML="";
   $("view").innerHTML=`<div class="view"></div>`;
-  ({welcome,home,run:drawRun,history,settings,text:drawText})[name]($("view").firstChild);
+  ({welcome,home,run:drawRun,history,settings,text:drawText,doc:drawDoc})[name]($("view").firstChild);
 }
 
 /* ---------- sign in ---------- */
@@ -110,7 +113,7 @@ function home(el){
       const about=picked?[{action:"translate",name:"Translate to "+name,sub:"Selected text",icon:"globe",c:"#14a38c"},
         {action:"explain",name:"Explain this",sub:"Selected text",icon:"spark",c:"#a259e6"},
         {action:"summarise",name:"Summarise this",sub:"Selected text",icon:"lines",c:"#0a84ff"}]
-        :[{action:"translate",source:"clipboard",name:COPIED[0]+" to "+name,sub:COPIED[1],icon:COPIED[2],c:COPIED[3]}];
+        :[...DOCS,{action:"translate",source:"clipboard",name:COPIED[0]+" to "+name,sub:COPIED[1],icon:COPIED[2],c:COPIED[3]}];
       const matching=about.filter(r=>(r.name+r.sub).toLowerCase().includes(s));
       rows=picked?(typed?matching.concat(rows):matching):rows.concat(matching);
       if(typed){rows.unshift({task:typed,name:typed,sub:"Ask Kris",icon:"play",c:"#14a38c"});sel=0}
@@ -193,6 +196,7 @@ function answer(value){const c=run?.card;if(!c)return;run.card=null;run.thinking
 /* ---------- translate, explain, summarise ---------- */
 function choose(row){
   if(!row.action)return start(row.task);
+  if(row.action==="document")return call("pick_document",{fill:!!row.fill});
   text={action:row.action,source:row.source,waiting:true};mark("thinking");state("Working","busy");show("text");
   call("text",{action:row.action,source:row.source,language:S.settings.translate_to});
 }
@@ -208,6 +212,49 @@ function drawText(el){
   if($("doit")){$("doit").onclick=()=>{how="do";const task=text.task;text=null;start(task)};$("doit").focus()}
   if($("say"))$("say").onclick=()=>call("speak");
   if($("replace"))$("replace").onclick=()=>{S.selection="";call("replace");show("home")};
+}
+
+/* ---------- documents ---------- */
+function drawDoc(el){
+  if(!doc)return home(el);
+  title(doc.step==="plan"?"Check before filling":doc.name);
+  const dots=`<span class="dots" aria-label="Working"><i></i><i></i><i></i></span>`,bad=doc.error?`<p class="error">✕ ${esc(doc.error)}</p>`:"";
+  const leave=()=>{doc=null;call("forget_document");show("home")};
+  if(doc.step==="offer"){
+    el.innerHTML=`<div class="card"><div class="head">${ico("shield","#f08c00")}<h3>${doc.sent?"Send this file to Sarvam to be read?":"Open this file?"}</h3></div>
+      <p class="pad">${esc(doc.name)} · ${doc.size.toLocaleString()} KB</p><p class="pad below">${doc.sent?"Up to 20 pages, ₹0.50 a page. ":"It is read on this computer. "}${doc.own?"The text then goes to your own agent.":"Its text then goes to Sarvam's chat model."}</p>
+      <div class="two"><button class="b" id="no">Cancel</button><button class="b primary" id="yes">${doc.sent?"Send and read":"Open"}</button></div></div>${bad}`;
+    $("no").onclick=leave;$("yes").onclick=()=>{doc.step="reading";doc.error="";call("open_document");show("doc")};$("yes").focus();return}
+  if(doc.step==="reading"){el.innerHTML=`<p class="group">Reading ${esc(doc.name)}…</p>${dots}`;return}
+  if(doc.step==="planning"){el.innerHTML=`<p class="group">Looking at the form…</p>${dots}`;return}
+  if(doc.step==="filling"){el.innerHTML=`<p class="group">Filling…</p>${dots}`;return}
+  if(doc.step==="plan"){
+    el.innerHTML=`<p class="group">${esc(doc.window)}</p>${doc.rows.length?`<div class="box">${doc.rows.map((r,i)=>`<label class="set fillrow"><input type="checkbox" data-on="${i}" ${r.on?"checked":""}><span class="t">${esc(r.field)}${r.note?`<small class="warn">${esc(r.note)}</small>`:""}</span><input class="field" data-val="${i}" value="${esc(r.value)}" aria-label="${esc(r.field)}"></label>`).join("")}</div>`:`<p class="pad">Nothing in this form can be filled from the document.</p>`}
+      ${doc.left.length?`<p class="group">Left for you</p><ul class="left">${doc.left.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:""}
+      <p class="below">Kris only types. It does not press Submit.</p><div class="actions">${doc.rows.length?`<button class="b primary" id="go">Fill the ticked boxes</button>`:""}<button class="b" id="no">Back</button></div>`;
+    $("no").onclick=()=>{doc.step="ready";show("doc")};
+    if($("go"))$("go").onclick=()=>{const rows=doc.rows.map((r,i)=>({id:r.id,value:el.querySelector(`[data-val="${i}"]`).value,on:el.querySelector(`[data-on="${i}"]`).checked})).filter(r=>r.on);
+      doc.step="filling";call("fill",{rows});show("doc")};return}
+  el.innerHTML=`<p class="group">${doc.pages?`${doc.pages} page${doc.pages>1?"s":""} read`:"Read"}${doc.cut?" · only the first part is used":""}</p>
+    <form class="note" id="qform"><input class="field" id="dq" autocomplete="off" aria-label="Question about the document" placeholder="Ask about this document…"><button class="b sm">Ask</button></form>
+    ${doc.busy?dots:doc.answer?`<div class="card"><div class="answer">${esc(doc.answer)}</div></div>`:""}${bad}
+    <div class="actions"><button class="b primary" id="sum">Summarise</button><button class="b" id="fillit">Fill the form in front</button>${doc.answer&&!doc.busy?`<button class="b" id="copy">Copy</button>${doc.speak?`<button class="b" id="say">Speak</button>`:""}`:""}<button class="b" id="back">Done</button></div>`;
+  const ask=question=>{doc.busy=true;doc.error="";call("ask_document",{question});show("doc")};
+  $("qform").onsubmit=e=>{e.preventDefault();const v=$("dq").value.trim();if(v)ask(v)};
+  $("sum").onclick=()=>ask("");$("back").onclick=leave;
+  $("fillit").onclick=()=>{doc.step="planning";doc.error="";call("plan_fill");show("doc")};
+  if($("copy"))$("copy").onclick=async()=>{await call("copy");toast("Copied")};
+  if($("say"))$("say").onclick=()=>call("speak");
+}
+function docEvent(ev){
+  if(ev.type==="document_offer"){run=null;doc={...ev,step:"offer"};mark();return show("doc")}
+  if(!doc)return;
+  if(ev.type==="document"){Object.assign(doc,{step:"ready",pages:ev.pages,cut:ev.cut,answer:""});if(ev.fill){doc.step="planning";call("plan_fill")}}
+  if(ev.type==="document_answer")Object.assign(doc,{busy:false,answer:ev.text,speak:ev.speak});
+  if(ev.type==="fill_plan")Object.assign(doc,{step:"plan",window:ev.window,rows:ev.rows,left:ev.left});
+  if(ev.type==="document_error"){doc.error=ev.text;doc.busy=false;doc.step=ev.during==="read"?"offer":"ready"}
+  if(ev.type==="filled"){doc.step="ready";doc.answer=(ev.done.length?`Filled: ${ev.done.join(", ")}.`:"Nothing was filled.")+(ev.failed.length?`\nNot filled: ${ev.failed.join("; ")}`:"")+"\nCheck the form, then submit it yourself.";doc.speak=false}
+  mark(ev.type==="document_error"?"":"done");show("doc");
 }
 
 /* ---------- history ---------- */
@@ -239,7 +286,7 @@ function settings(el){
   el.innerHTML=`<p class="group">AI provider</p><div class="box">
     <div class="set">${ico(custom?"plug":"key",custom?"#a259e6":"#14a38c")}<span class="t">${demo?"Demo":custom?"Your own agent":"Sarvam (default)"}<small>${demo?"Practice mode":custom?esc(s.custom.model+" at "+s.custom.base_url):"sarvam-105b-conversations, gemma4 for screenshots"}</small></span></div>
     <div class="set row">${custom&&S.has_sarvam?`<button class="b sm" data-act="use_sarvam">Switch to Sarvam</button>`:""}<button class="b sm" data-act="custom">${custom?"Change agent":"Connect my own agent"}</button><button class="b sm" data-act="signout">${demo?"Leave demo":"Sign out"}</button></div></div>
-    ${custom||demo?"":`<p class="group">Daily limits</p><div class="box">${meter("tasks","Tasks","tasks")}${meter("requests","Model requests","requests")}${meter("tokens","Tokens","tokens")}</div><p class="below">These protect your Sarvam credits. Voice today: ${Math.round(u.stt_seconds)}s heard, ${u.tts_chars} spoken and ${u.translate_chars||0} translated characters.</p>`}
+    ${custom||demo?"":`<p class="group">Daily limits</p><div class="box">${meter("tasks","Tasks","tasks")}${meter("requests","Model requests","requests")}${meter("tokens","Tokens","tokens")}${meter("doc_pages","Document pages","pages")}</div><p class="below">These protect your Sarvam credits. Voice today: ${Math.round(u.stt_seconds)}s heard, ${u.tts_chars} spoken and ${u.translate_chars||0} translated characters.</p>`}
     <p class="group">General</p><div class="box">
     <div class="set"><span class="t">Appearance</span><div class="seg"><i class="thumb" style="transform:translateX(${picked*100}%)"></i>${[["auto","Auto"],["day","Light"],["night","Dark"]].map(([v,n])=>`<button data-theme="${v}">${n}</button>`).join("")}</div></div>
     <div class="set"><span class="t">Microphone</span><select class="field" id="micpick" style="width:250px" aria-label="Microphone"><option value="">System default</option>${(S.microphones||[]).map(n=>`<option value="${esc(n)}" ${n===s.microphone?"selected":""}>${esc(n)}</option>`).join("")}</select></div>
@@ -263,6 +310,7 @@ function settings(el){
 function on(ev){
   if(ev.type==="signin"){if(ev.ok){S=ev.state;run=null;toast("You are in");show("home");mark("done")}else if(pending){welcome(pending.el,pending.mode,ev.error)}else toast(ev.error);pending=null;return}
   if(ev.type==="window"){S.window=ev.title;return}
+  if(/^(document|fill)/.test(ev.type))return docEvent(ev);
   if(ev.type==="level"){const p=$("pill");if(p.classList.contains("listening")){p.querySelectorAll(".beats i").forEach((b,i)=>b.style.transform=`scaleY(${Math.min(1,.22+ev.value*(1.1-Math.abs(i-1.5)*.25)*(.6+Math.random()*.7))})`);return}return level(ev.value)}
   if(ev.type==="island"){if(!run||run.result)$("pillsub").textContent=ev.talking?"Conversation":"";$("pill").classList.toggle("listening",ev.listening);$("pill").classList.toggle("talking",!!ev.talking);$("pilltext").textContent=ev.text;if(!ev.listening)$("pill").querySelectorAll(".beats i").forEach(b=>b.style.transform="");return}
   if(ev.type==="selection"){S.selection=ev.selection;if(view==="home"){const typed=$("q")?.value||"";show("home");if(typed){$("q").value=typed;$("q").dispatchEvent(new Event("input"))}}else if(ev.selection&&(!run||run.result)){if(run)run=null;show("home")}return}

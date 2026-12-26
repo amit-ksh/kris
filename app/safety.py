@@ -97,6 +97,9 @@ def check(tool: str, args: dict, element=None, window: str = "", ask_moves: bool
             return ASK, f"Press {keys} in “{window}”?"
         if keys == "enter" and CHAT_TITLE.search(window or ""):
             return ASK, "Pressing Enter here may send a message."
+    if tool == "read_document":
+        name = str(args.get("path", "")).replace("\\", "/").rsplit("/", 1)[-1]
+        return ASK, f"Send “{name}” to be read? It goes to Sarvam and your AI provider."
     if tool == "delete_files":
         return ASK, "Move these to the Recycle Bin?"
     if tool == "move_files" and ask_moves:

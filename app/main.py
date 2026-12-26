@@ -12,12 +12,13 @@ from PySide6.QtGui import QCursor, QDesktopServices, QGuiApplication, QIcon
 from PySide6.QtWebChannel import QWebChannel
 from PySide6.QtWebEngineCore import QWebEnginePage
 from PySide6.QtWebEngineWidgets import QWebEngineView
-from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
+from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QSystemTrayIcon
 
 from . import cursor, demo, feather, hotkeys as keyboard_chords, local, safety, secrets, translate, voice
 from .agent import Agent
 from .config import Settings, data_dir
 from .dictate import Dictation
+from .documents import Documents, FILL_REQUEST
 from .history import History
 from .platforms import base
 from .platforms.files import Files
@@ -106,6 +107,7 @@ class Kris(QObject):
         self.hold_limit.timeout.connect(lambda: self.hold_end())
         self.dictation = Dictation(self)
         self.talk = Talk(self)
+        self.documents = Documents(self)
 
     # ----- helpers for voice -----
     def is_open(self) -> bool:
@@ -784,6 +786,7 @@ class Kris(QObject):
     def do_signout(self, data):
         self.do_stop({})
         self.last, self.turns = None, []
+        self.documents.forget()
         secrets.forget("sarvam")
         secrets.forget("custom")
         self.settings.update({"signed_in": "", "provider": "sarvam"})
@@ -800,6 +803,38 @@ class Kris(QObject):
     def do_clear_history(self, data):
         self.history.clear()
 
+    # ----- documents -----
+    def choose_file(self) -> str:
+        start = str(self.files.roots.get("documents", ""))
+        kinds = "Documents (*.pdf *.png *.jpg *.jpeg *.tif *.tiff *.docx *.txt *.md *.csv)"
+        return QFileDialog.getOpenFileName(self.window, "Pick a document for Kris", start, kinds)[0]
+
+    def do_pick_document(self, data):
+        if self.settings["signed_in"] in ("", "demo"):
+            return self.send({"type": "notice", "text": "Reading documents needs a Sarvam key or your own agent."})
+        path = self.choose_file()
+        if not path:
+            return
+        try:
+            self.event.emit(json.dumps({"type": "document_offer", **self.documents.offer(path, bool(data.get("fill")))}))
+        except ProviderError as error:
+            self.send({"type": "notice", "text": str(error)})
+
+    def do_open_document(self, data):
+        self.documents.open()
+
+    def do_ask_document(self, data):
+        self.documents.ask(str(data.get("question", "")))
+
+    def do_plan_fill(self, data):
+        self.documents.propose()
+
+    def do_fill(self, data):
+        self.documents.fill(list(data.get("rows") or []))
+
+    def do_forget_document(self, data):
+        self.documents.forget()
+
     def do_run(self, data):
         task = str(data.get("task", "")).strip()[:2000]
         if not task or self.busy or not self.settings["signed_in"]:
@@ -807,6 +842,11 @@ class Kris(QObject):
         demo_mode = self.settings["signed_in"] == "demo"
         how = data.get("how") or "do"
         self.spoken = bool(data.get("spoken"))
+        wanted = FILL_REQUEST.search(task) if how == "do" and not demo_mode else None
+        if wanted:                                              # shows what goes where before typing anything
+            path = self.documents.find(wanted["a"] or wanted["b"])
+            if path:
+                return self.event.emit(json.dumps({"type": "document_offer", **self.documents.offer(path, True)}))
         if how == "do" and not demo_mode and local.wants_answer(task):
             self.send({"type": "asked", "task": task})          # a question about the screen, not a job
             return self.do_ask(data)
@@ -823,6 +863,7 @@ class Kris(QObject):
             self.send({"type": "done", "status": "failed", "summary": str(error)})
             return
         self.agent.selection = "" if demo_mode else self.selection
+        self.agent.reader = None if demo_mode else self.documents.fetch
         self.busy = True
         self.platform.work_mode = "watch" if self.guiding else self.settings["work_mode"]
         self.background = not self.guiding and self.settings["work_mode"] == "background"

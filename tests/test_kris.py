@@ -8,7 +8,7 @@ import unittest
 
 from pynput import keyboard
 
-from app import demo, feather, local, safety, talk, translate, voice
+from app import demo, documents, feather, local, safety, talk, translate, voice
 from app.hotkeys import Chord
 from app import providers
 from app.agent import Agent
@@ -414,6 +414,67 @@ class VoiceAndQuestions(unittest.TestCase):
             self.assertTrue(talk.BYE.match(text), text)
         for text in ("stop the music player", "bas ek file banao", "thank the team in an email"):
             self.assertFalse(talk.BYE.match(text), text)
+
+class Documents(unittest.TestCase):
+    def file(self, name, text="hello"):
+        path = tmp() / name
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def reply(self, body, code=200):
+        return types.SimpleNamespace(status_code=code, json=lambda: body)
+
+    def test_a_pdf_goes_through_a_job_and_comes_back_in_reading_order(self):
+        states = iter([{"status": "running"}, {"status": "completed"}])
+        def get(url, **kwargs):
+            if url.endswith("/status"):
+                return self.reply(next(states))
+            return self.reply({"documents": [{"pages": [{"blocks": [{"text": "second", "reading_order": 2}, {"text": "first", "reading_order": 1}]}]}]})
+        text, pages = documents.read("k", self.file("a.pdf"), post=lambda url, **kw: self.reply({"job_id": "j"}, 201), get=get, pause=lambda s: None)
+        self.assertEqual((text, pages), ("first\nsecond", 1))
+
+    def test_bad_files_and_failed_jobs_are_reported(self):
+        self.assertRaises(ProviderError, documents.check_file, self.file("a.exe"))
+        with self.assertRaisesRegex(ProviderError, "unreadable"):
+            documents.read("k", self.file("a.pdf"), post=lambda url, **kw: self.reply({"job_id": "j"}, 201),
+                           get=lambda url, **kw: self.reply({"status": "failed", "error": {"message": "unreadable"}}), pause=lambda s: None)
+        self.assertEqual(documents.read("k", self.file("n.txt", "plain")), ("plain", 0))
+
+    def test_only_what_the_document_says_is_ticked_and_secrets_are_left(self):
+        boxes = [Element(1, "textbox", "Name"), Element(2, "textbox", "City"), Element(3, "textbox", "Password"),
+                 Element(4, "textbox", "Phone", "123"), Element(5, "checkbox", "Agree"), Element(6, "textbox", "Country")]
+        provider = types.SimpleNamespace(form=lambda fields, text: {1: "Meera\nExample", 2: "Delhi", 4: "999", 3: "x"})
+        rows, left = documents.plan_form(provider, boxes, "Meera Example, Pune, phone 999")
+        ticked = {r["field"]: (r["value"], r["on"]) for r in rows}
+        self.assertEqual(ticked, {"Name": ("Meera Example", True), "City": ("Delhi", False), "Phone": ("999", False)})
+        self.assertEqual([name for name, _ in left], ["Password", "Agree", "Country"])
+
+    def test_a_fill_request_names_the_file(self):
+        for task, name in (("Fill this form from my resume.pdf", "resume.pdf"), ("resume.pdf se form bharo", "resume.pdf"),
+                           ("please fill in the form using the bill 2026.png and do not submit", "bill 2026.png")):
+            found = documents.FILL_REQUEST.search(task)
+            self.assertEqual(found and (found["a"] or found["b"]), name, task)
+        self.assertIsNone(documents.FILL_REQUEST.search("fill the form in this window"))
+
+    def test_the_agent_asks_before_reading_and_again_before_typing_from_it(self):
+        folder = tmp()
+        (folder / "cv.txt").write_text("Name: Meera", encoding="utf-8")
+        platform = FakePlatform("Form", [Element(1, "textbox", "Name")])
+        script = Script(call("get_screen"), call("read_document", path="downloads/cv.txt"), call("type_text", element_id=1, text="Meera"))
+        events = []
+        agent = Agent(script, platform, Files({"downloads": folder}), Settings(tmp() / "s.json"), None)
+        def emit(event):
+            events.append(event)
+            if event["type"] == "approval":
+                threading.Timer(0.02, agent.reply, (event["id"], True)).start()
+        agent.emit, agent.reader = emit, lambda path: documents.read("", path)
+        agent.run("fill the name from cv.txt")
+        asked = [e["title"] for e in events if e["type"] == "approval"]
+        self.assertEqual(len(asked), 2, asked)
+        self.assertIn("cv.txt", asked[0])
+        self.assertIn("from the document", asked[1])
+        self.assertIn("<document>", script.seen[-1][-3]["content"] + script.seen[-1][-1]["content"] + str(script.seen[-1]))
+        self.assertEqual(platform.actions, [("type", "Name", "Meera")])
 
 class FeatherMoods(unittest.TestCase):
     MOODS = ("think", "read", "move", "type", "click", "keys", "open", "scroll", "files", "ask", "wait", "listen", "done", "fail", "point")

@@ -20,7 +20,7 @@ DEFAULTS = {
     "signed_in": "",          # "", "key", "env", "custom", "demo"
     "provider": "sarvam",     # "sarvam" or "custom"
     "custom": {"base_url": "", "model": "", "vision": False},
-    "limits": {"tasks": 40, "requests": 400, "tokens": 400000, "steps": 25},
+    "limits": {"tasks": 40, "requests": 400, "tokens": 400000, "steps": 25, "pages": 60},
     "speak": True,
     "ask_moves": True,
     "vision": True,
