@@ -364,5 +364,57 @@ check("clones: stop all stops every task and empties the queue", until(lambda: n
 js("document.getElementById('clearb')?.click()")
 check("clones: finished ones can be cleared", until(lambda: not kris.crew.in_use(), 5))
 
+# The phone: the real page in a second off-screen browser at phone size, talking to the real server over TLS
+from PySide6.QtCore import QUrl
+from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
+from PySide6.QtWebEngineWidgets import QWebEngineView
+
+check("phone: off until switched on", kris.remote.server is None and not settings["remote"]["on"])
+check("phone: starts on this computer", kris.remote.start(0, "127.0.0.1") == "")
+phone = QWebEngineView()
+profile = QWebEngineProfile(phone)                        # its own cookies, kept nowhere
+page = QWebEnginePage(profile, phone)
+page.certificateError.connect(lambda error: error.acceptCertificate())      # as you would after checking the fingerprint
+phone.setPage(page)
+phone.resize(390, 780)
+phone.show()
+phone.load(QUrl(kris.remote.address + "/"))
+
+def tap(code):
+    box = []
+    page.runJavaScript(code, 0, box.append)
+    until(lambda: box, 5)
+    return box[0] if box else None
+
+check("phone: asks to be paired", until(lambda: tap("!!document.getElementById('pair') && !document.getElementById('pair').hidden"), 10))
+code = kris.remote.phones.new_code()
+tap(f"document.getElementById('code').value='{code}'; document.getElementById('pair').requestSubmit()")
+check("phone: pairs with the code", until(lambda: tap("!document.getElementById('app').hidden"), 10))
+
+kris.crew.clear()
+kris.provider = lambda: ByTask()
+kris.platform.snapshot = lambda: Snapshot("Practice", [Element(1, "button", "Delete all", "", False, (230, 250, 120, 30), object())])
+kris.platform.did.clear()
+computers.clear()
+events.clear()
+js("window.kris.show('home')")
+tap("document.getElementById('task').value='slow from my phone'; document.getElementById('add').requestSubmit()")
+check("phone: a task starts on the computer", until(lambda: kris.busy and kris.agent.approval_wait == 300, 10))
+tap("document.getElementById('task').value='risky from my phone'; document.getElementById('add').requestSubmit()")
+check("phone: a second one goes to a clone", until(lambda: len(kris.crew.running()) == 1, 10))
+check("phone: the approval shows, naming the clone", until(lambda: "Delete all" in (tap("document.getElementById('jobs').innerText") or "")
+      and "Clone" in tap("document.querySelector('.job.waiting')?.innerText || ''"), 12))
+pump(0.5)
+phone.grab().save(str(shots / "off_phone.png"))
+tap("[...document.querySelectorAll('.ask button')].find(b=>b.textContent==='Approve').click()")
+check("phone: approving acts on the computer", until(lambda: computers and computers[0].did == [("click", "Delete all")], 10))
+tap("document.querySelector('.job.working button.danger').click()")
+check("phone: stop from the phone stops the task", until(lambda: not kris.busy, 10) and done()["status"] == "stopped", str(done()))
+number = kris.remote.phones.all()[0]["id"]
+kris.remote.phones.remove(number)
+check("phone: a removed phone is shut out", until(lambda: tap("!document.getElementById('pair').hidden"), 10))
+kris.do_stop_all({})
+kris.remote.stop()
+
 print(f"\n{sum(results.values())}/{len(results)} passed")
 sys.exit(0 if all(results.values()) else 1)

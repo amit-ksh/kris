@@ -256,3 +256,7 @@ body.compact #win{display:none}
 .job .t small{max-width:100%}
 .dot{width:10px;height:10px;border-radius:50%;background:var(--c);flex:none}
 .meta.waiting{color:var(--orange)}.meta.done{color:var(--green)}.meta.failed{color:var(--red)}
+.code{font-size:22px;letter-spacing:.18em;font-variant-numeric:tabular-nums}
+.set .t small.wrap,.set .t small.warn{white-space:normal}
+.set .t small.warn{color:var(--orange)}
+.select{user-select:text}

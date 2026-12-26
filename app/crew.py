@@ -74,8 +74,9 @@ class Crew:
     def in_use(self) -> bool:
         return bool(self.jobs or self.queue)
 
-    def state(self) -> dict:
-        first = [self.main] if self.main and self.in_use() else []
+    def state(self, everything: bool = False) -> dict:
+        """What the board shows. The phone asks for `everything`, so it sees a lone task too."""
+        first = [self.main] if self.main and (everything or self.in_use()) else []
         return {"jobs": [j.view() for j in first + self.jobs], "queued": [task for task, _ in self.queue], "limit": CLONES + 1}
 
     def publish(self):

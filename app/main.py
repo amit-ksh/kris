@@ -24,6 +24,7 @@ from .history import History
 from .platforms import base
 from .platforms.files import Files
 from .providers import Provider, ProviderError
+from .remote import Remote
 from .routines import Routines, describe as describe_schedule, parse as parse_schedule
 from .talk import Talk
 from .usage import LimitReached, Usage
@@ -114,7 +115,9 @@ class Kris(QObject):
         self.offered = None                       # a schedule waiting for your yes
         self.crew = Crew(self)                    # clones and the queue
         self.user_window = 0                      # the last window you were in
+        self.remote = Remote(self)                # the phone
         self.board_open = False
+        self.phone_task = ""                      # a task just sent from the phone
 
     # ----- helpers for voice -----
     def is_open(self) -> bool:
@@ -194,6 +197,13 @@ class Kris(QObject):
         kind = event["type"]
         if kind == "clone":
             return self.crew.handle(event["id"], event["event"])
+        if kind == "remote":
+            try:
+                event["answer"].put_nowait(self.from_phone(event["action"], event["data"]))
+            except Exception as error:
+                print(f"phone {event['action']}: {type(error).__name__}: {error}", file=sys.stderr)
+                event["answer"].put_nowait({"ok": False, "message": "That did not work."})
+            return
         if kind == "clone_ended":
             return self.crew.next()
         if kind == "free":
@@ -837,6 +847,57 @@ class Kris(QObject):
         self.settings.update({k: v for k, v in data.get("values", {}).items() if k in allowed})
         return self.state()
 
+    # ----- the phone -----
+    def from_phone(self, action, data):
+        """A paired phone asks for something. The same rules apply as at the computer."""
+        number = data.get("job")
+        if action == "state":
+            return self.crew.state(everything=True)
+        if action == "task":
+            if self.settings["signed_in"] in ("", "demo"):
+                return {"ok": False, "message": "Sign in to Kris on your computer first."}
+            result = self.do_add_task({"task": data.get("task", ""), "phone": True})
+            return {**result, "message": "Confirm the schedule on your computer." if result.get("offered")
+                    else "" if result.get("ok") else "That could not be started."}
+        if action == "reply":
+            if number:
+                self.crew.reply(number, data.get("id"), data.get("value"))
+            elif self.busy and self.asking_card() == data.get("id"):
+                self.publish({"type": "answered", "id": data.get("id")})
+                self.crew.main.card, self.crew.main.status = None, "working"
+                self.do_reply({"id": data.get("id"), "value": data.get("value")})
+                self.crew.publish()
+        elif action == "note":
+            if number:
+                self.crew.note(number, str(data.get("text", ""))[:1000])
+            elif self.busy:
+                self.do_note({"text": str(data.get("text", ""))[:1000]})
+        elif action == "stop":
+            self.crew.stop(number) if number else self.do_stop({})
+        elif action == "stop_all":
+            self.do_stop_all({})
+        return {"ok": True}
+
+    def asking_card(self):
+        card = self.crew.main.card if self.crew.main else None
+        return card["id"] if card else None
+
+    def do_remote(self, data):
+        return self.remote.state()
+
+    def do_remote_switch(self, data):
+        on = bool(data.get("on"))
+        problem = self.remote.start(self.settings["remote"]["port"]) if on else self.remote.stop()
+        self.settings.update({"remote": {"on": on and not problem}})
+        return {**self.remote.state(), "problem": problem or ""}
+
+    def do_pair_code(self, data):
+        return {"code": self.remote.phones.new_code() if self.remote.server else ""}
+
+    def do_remove_phone(self, data):
+        self.remote.phones.remove(str(data.get("id", "")))
+        return self.remote.state()
+
     # ----- clones -----
     def do_add_task(self, data):
         task = str(data.get("task", "")).strip()[:2000]
@@ -850,14 +911,15 @@ class Kris(QObject):
             self.offer_schedule({**later, "typed": task})
             return {"ok": True, "offered": True}
         if not self.busy and not self.crew.running():
-            self.start_main(task, False)
+            self.start_main(task, False, bool(data.get("phone")))
             return {"ok": True}
         return {"ok": self.crew.add(task)}
 
-    def start_main(self, task, scheduled):
+    def start_main(self, task, scheduled, phone=False):
         """Ask the interface to start a task as if you had typed it."""
         if self.window and not self.window.isVisible():
             self._reveal()
+        self.phone_task = task if phone else ""
         self.publish({"type": "scheduled", "task": task, "scheduled": scheduled})
 
     def do_board(self, data):
@@ -1033,6 +1095,8 @@ class Kris(QObject):
         self.crew.begin_main(task)
         self.agent.selection = "" if demo_mode or scheduled else self.selection
         self.agent.reader = None if demo_mode else self.documents.fetch
+        if task == self.phone_task:             # you may be across the room: give approvals time
+            self.agent.approval_wait, self.phone_task = 5 * 60, ""
         if scheduled:                       # nobody may be watching: start from no window, and wait for your OK
             self.platform.release_target()
             self.agent.approval_wait = 30 * 60
@@ -1255,6 +1319,11 @@ def main():
         return
     kris = build(app)
     listen_for_launches(kris)
+    if kris.settings["remote"]["on"]:
+        problem = kris.remote.start(kris.settings["remote"]["port"])
+        if problem:
+            print(f"Phone remote: {problem}", file=sys.stderr)
+    app.aboutToQuit.connect(kris.remote.stop)
     tray = tray_for(app, kris, icon)
     tray.messageClicked.connect(lambda: kris.show())
     tray.show()

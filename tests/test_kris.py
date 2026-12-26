@@ -8,9 +8,10 @@ import time
 import types
 import unittest
 
+import requests
 from pynput import keyboard
 
-from app import crew, demo, documents, feather, local, routines, safety, talk, translate, voice
+from app import crew, demo, documents, feather, local, remote, routines, safety, talk, translate, voice
 from app.hotkeys import Chord
 from app import providers
 from app.agent import Agent
@@ -564,6 +565,86 @@ class SharedComputer(unittest.TestCase):
             self.assertTrue(crew.ANOTHER.match(said), said)
         for said in ("no, use the other file", "newer files only", "alsore"):
             self.assertIsNone(crew.ANOTHER.match(said), said)
+
+class PhoneRemote(unittest.TestCase):
+    """The real server over real TLS, on this computer only."""
+    @classmethod
+    def setUpClass(cls):
+        cls.asked = []
+        kris = types.SimpleNamespace()
+        def send(event):
+            cls.asked.append((event["action"], event["data"]))
+            event["answer"].put({"ok": True, "jobs": [], "queued": []})
+        kris.send = send
+        cls.folder = tmp()
+        cls.remote = remote.Remote(kris, cls.folder)
+        assert cls.remote.start(0, "127.0.0.1") == ""
+        cls.url, cls.verify = cls.remote.address, str(cls.folder / "cert.pem")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.remote.stop()
+
+    def get(self, path, **kwargs):
+        return requests.get(self.url + path, verify=self.verify, timeout=10, **kwargs)
+
+    def post(self, path, data, headers=None, **kwargs):
+        headers = {"X-Kris": "1", **(headers or {})}
+        return requests.post(self.url + path, json=data, headers=headers, verify=self.verify, timeout=10, **kwargs)
+
+    def paired(self):
+        reply = self.post("/pair", {"code": self.remote.phones.new_code()})
+        self.assertEqual(reply.status_code, 200)
+        cookie = reply.headers["Set-Cookie"]
+        for flag in ("Secure", "HttpOnly", "SameSite=Strict"):
+            self.assertIn(flag, cookie)
+        return {"Cookie": cookie.split(";")[0]}
+
+    def test_nothing_without_pairing_and_a_code_works_once(self):
+        self.assertEqual(self.get("/state").status_code, 401)
+        self.assertEqual(self.post("/task", {"task": "x"}).status_code, 401)
+        code = self.remote.phones.new_code()
+        wrong = "000000" if code != "000000" else "111111"
+        self.assertEqual(self.post("/pair", {"code": wrong}).status_code, 403)
+        self.assertEqual(self.post("/pair", {"code": code}).status_code, 200)
+        self.assertEqual(self.post("/pair", {"code": code}).status_code, 403)
+
+    def test_five_wrong_guesses_end_the_code_and_so_does_time(self):
+        code = self.remote.phones.new_code()
+        for _ in range(remote.TRIES):
+            self.remote.phones.pair("x", "Phone")
+        self.assertEqual(self.remote.phones.pair(code, "Phone"), "")
+        code = self.remote.phones.new_code()
+        self.remote.phones.until = time.time() - 1
+        self.assertEqual(self.remote.phones.pair(code, "Phone"), "")
+
+    def test_a_paired_phone_can_work_until_removed(self):
+        cookie = self.paired()
+        self.assertEqual(self.get("/state", headers=cookie).status_code, 200)
+        self.assertEqual(self.post("/task", {"task": "open calculator"}, cookie).status_code, 200)
+        self.assertEqual(self.asked[-1], ("task", {"task": "open calculator"}))
+        self.assertNotIn(cookie["Cookie"].split("=", 1)[1], (self.folder / "phones.json").read_text())      # only a hash is kept
+        for phone in self.remote.phones.all():
+            self.remote.phones.remove(phone["id"])
+        self.assertEqual(self.get("/state", headers=cookie).status_code, 401)
+
+    def test_other_sites_and_odd_requests_are_turned_away(self):
+        cookie = self.paired()
+        before = len(self.asked)
+        self.assertEqual(self.get("/", headers={"Host": "evil.example"}).status_code, 421)
+        self.assertEqual(requests.post(self.url + "/task", data="task=x", headers=cookie, verify=self.verify, timeout=10).status_code, 400)
+        self.assertEqual(self.post("/task", {"task": "x" * 20000}, cookie).status_code, 400)
+        self.assertEqual(self.post("/settings", {}, cookie).status_code, 404)
+        self.assertEqual(self.get("/../secrets.py", headers=cookie).status_code, 404)
+        self.assertEqual(len(self.asked), before)
+        page = self.get("/")
+        self.assertIn("default-src 'none'", page.headers["Content-Security-Policy"])
+
+    def test_only_private_addresses_are_answered(self):
+        for address in ("127.0.0.1", "192.168.1.20", "10.0.0.5", "172.20.0.9", "fe80::1%12"):
+            self.assertTrue(remote.local_address(address), address)
+        for address in ("8.8.8.8", "1.1.1.1", "nonsense"):
+            self.assertFalse(remote.local_address(address), address)
 
 class FeatherMoods(unittest.TestCase):
     MOODS = ("think", "read", "move", "type", "click", "keys", "open", "scroll", "files", "ask", "wait", "listen", "done", "fail", "point")

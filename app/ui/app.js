@@ -369,7 +369,9 @@ function settings(el){
     <div class="set"><span class="t">Steps per task<small>Kris gives up after this many actions</small></span><input class="field num" type="number" min="1" max="60" data-limit="steps" value="${l.steps}" aria-label="Steps per task"></div></div>
     <p class="group">Behaviour</p><div class="box">
     ${sw("glow","Screen glow","A light round the edges while Kris works")}${sw("speak","Spoken replies","Kris reads the result aloud (uses Sarvam)")}${sw("ask_moves","Ask before moving files","Sending and deleting always ask")}${sw("vision","Allow screenshots","Used only when the screen text is not enough")}${sw("history","Keep history","On this computer only")}</div>
+    <p class="group">Phone remote</p><div class="box" id="phonebox"></div>
     <p class="below">Anywhere: hold Ctrl Alt K to give a task, hold Ctrl Alt D to dictate, tap Ctrl Alt T to talk, Ctrl Alt . to stop.</p>`;
+  call("remote").then(phoneBox);
   requestAnimationFrame(()=>requestAnimationFrame(()=>el.querySelectorAll(".meter i").forEach(i=>i.style.width=i.dataset.w+"%")));
   const save=async values=>{S=await call("settings",{values});paint()};
   el.onclick=async e=>{const t=e.target.closest("[data-sw],[data-theme],[data-act]");if(!t)return;
@@ -379,6 +381,18 @@ function settings(el){
     if(t.dataset.act==="use_sarvam"){S=await call("use_sarvam");toast("Using Sarvam");show("settings")}
     if(t.dataset.act==="custom"){view="welcome";welcome(el,"custom")}};
   el.onchange=async e=>{if(e.target.id==="micpick")return save({microphone:e.target.value});if(e.target.id==="langpick")return save({translate_to:e.target.value});const k=e.target.dataset.limit;if(k){await save({limits:{[k]:Math.max(1,parseInt(e.target.value)||1)}});show("settings")}};
+}
+
+function phoneBox(r){
+  const box=$("phonebox");if(!box||view!=="settings")return;
+  box.innerHTML=`<div class="set"><span class="t">Let my phone send tasks<small>Over your own network only. Off unless you turn it on</small></span><button class="sw" role="switch" id="phoneon" aria-checked="${r.on}" aria-label="Phone remote"></button></div>
+    ${r.on?`<div class="set"><span class="t">On your phone, open<small class="select">${esc(r.address)}</small></span><button class="b sm" id="paircode">Show a pairing code</button></div>
+    <div class="set"><span class="t"><small class="wrap">Your phone will warn about the certificate the first time. Accept only if its SHA-256 fingerprint is ${esc(r.fingerprint)}. If Windows asks, allow Kris on private networks only.</small></span></div>`:""}
+    ${r.phones.map(p=>`<div class="set"><span class="t">${esc(p.name)}<small>Paired ${esc(new Date(p.added*1000).toLocaleDateString())}</small></span><button class="b sm" data-phone="${esc(p.id)}">Remove</button></div>`).join("")}
+    ${r.problem?`<div class="set"><span class="t"><small class="warn">${esc(r.problem)}</small></span></div>`:""}`;
+  $("phoneon").onclick=async e=>{e.stopPropagation();phoneBox(await call("remote_switch",{on:!r.on}))};
+  if($("paircode"))$("paircode").onclick=async e=>{e.stopPropagation();const {code}=await call("pair_code");e.target.outerHTML=`<b class="code">${esc(code)}</b>`;setTimeout(()=>{if(view==="settings")call("remote").then(phoneBox)},30000)};
+  box.querySelectorAll("[data-phone]").forEach(b=>b.onclick=async e=>{e.stopPropagation();phoneBox(await call("remove_phone",{id:b.dataset.phone}))});
 }
 
 /* ---------- events from the app ---------- */

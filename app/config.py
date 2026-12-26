@@ -28,6 +28,7 @@ DEFAULTS = {
     "theme": "auto",
     "microphone": "",        # empty means the system default
     "translate_to": "hi-IN",
+    "remote": {"on": False, "port": 8747},      # the phone remote
     "glow": True,            # light round the screen edges while working
     "work_mode": "auto",     # "auto", "watch" (show the pointer) or "background" (quiet, never comes forward)
     "hotkey": "<ctrl>+<alt>+k",

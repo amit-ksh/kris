@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>Kris</title>
+<link rel="stylesheet" href="/phone.css">
+</head>
+<body>
+<header><span class="mark"></span><h1>Kris</h1><span id="link">Connecting…</span></header>
+<main>
+  <form id="pair" hidden>
+    <p>On your computer, open Kris, then Settings, then <b>Show a pairing code</b>.</p>
+    <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code" aria-label="Pairing code">
+    <button class="primary">Pair this phone</button>
+    <p class="bad" id="pairbad"></p>
+  </form>
+  <section id="app" hidden>
+    <form id="add">
+      <input id="task" autocomplete="off" placeholder="A task for your computer…" aria-label="Task" maxlength="2000">
+      <button class="primary">Send</button>
+    </form>
+    <p class="hint">Use your keyboard's microphone to speak it.</p>
+    <div id="said"></div>
+    <div id="jobs"></div>
+    <div id="queued"></div>
+    <button id="stopall" class="danger" hidden>Stop all</button>
+  </section>
+</main>
+<script src="/phone.js"></script>
+</body>
+</html>
