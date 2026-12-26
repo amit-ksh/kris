@@ -70,7 +70,7 @@ RING = _path([("M", 0, 15), ("C", 9, 21, 15, 28, 15, 36), ("C", 15, 44, 8, 49, 0
 EYE = _path([("M", 0, 26), ("C", 6, 26, 10, 30, 10, 36), ("C", 10, 41, 6, 45, 2.5, 45), ("C", 1, 45, 0.8, 42.4, 0, 42.4),
              ("C", -0.8, 42.4, -1, 45, -2.5, 45), ("C", -6, 45, -10, 41, -10, 36), ("C", -10, 30, -6, 26, 0, 26)])
 
-def draw(painter: QPainter, at: QPointF, mood: str, t: float, level: float = 0.0, lean: float = 0.0):
+def draw(painter: QPainter, at: QPointF, mood: str, t: float, level: float = 0.0, lean: float = 0.0, body: str = ""):
     p = pose(mood, t, level, lean)
     painter.save()
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -104,8 +104,8 @@ def draw(painter: QPainter, at: QPointF, mood: str, t: float, level: float = 0.0
     painter.drawPath(stem)
 
     vane = QLinearGradient(0, 0, 0, 53)
-    vane.setColorAt(0, QColor("#46E0C3"))
-    vane.setColorAt(1, QColor("#0E7C6C"))
+    vane.setColorAt(0, QColor(body).lighter(125) if body else QColor("#46E0C3"))
+    vane.setColorAt(1, QColor(body).darker(180) if body else QColor("#0E7C6C"))
     painter.setBrush(vane)
     painter.setPen(QPen(QColor("#FFFFFF"), 2.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
     painter.drawPath(VANE)

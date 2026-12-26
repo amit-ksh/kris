@@ -52,8 +52,9 @@ class Pointer(Ghost):
     moved = Signal(QPoint)
     SIZE, TIP = 190, QPoint(78, 80)
 
-    def __init__(self):
+    def __init__(self, colour: str = "", name: str = ""):
         super().__init__()
+        self.colour, self.name = colour, name       # set for a clone, so you can tell them apart
         self.resize(self.SIZE, self.SIZE)
         self.tip = QPointF()
         self.path = None
@@ -168,7 +169,7 @@ class Pointer(Ghost):
         t = now - self.mood_since
 
         centre = tip + QPointF(12, 14)                            # a soft glow in the colour of the moment
-        colour = QColor(feather.TINTS.get(mood, "#2FD4B6"))
+        colour = QColor(feather.TINTS.get(mood, self.colour or "#2FD4B6"))
         swell = 1.0 + 0.07 * math.sin(now * 2.6) + (0.75 * self.level if self.level >= 0 else 0.0)
         radius = 34 * swell
         glow = QRadialGradient(centre, radius)
@@ -218,7 +219,16 @@ class Pointer(Ghost):
             painter.rotate(-70 * (1 - ease(born)))
             painter.scale(0.4 + 0.6 * ease(born), 0.4 + 0.6 * ease(born))
             painter.translate(-tip)
-        feather.draw(painter, tip, mood, t, max(0.0, self.level), self.lean)
+        feather.draw(painter, tip, mood, t, max(0.0, self.level), self.lean, self.colour)
+        if self.name:
+            painter.setFont(QFont("Segoe UI", 8, QFont.Weight.Bold))
+            width = painter.fontMetrics().horizontalAdvance(self.name) + 14
+            chip = QRectF(tip.x() + 30, tip.y() + 52, width, 17)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(self.colour or "#2FD4B6"))
+            painter.drawRoundedRect(chip, 8.5, 8.5)
+            painter.setPen(QColor("#06211C"))
+            painter.drawText(chip, Qt.AlignmentFlag.AlignCenter, self.name)
 
         if mood == "done" and t < 0.9:                            # a burst of small feathers
             for i in range(10):

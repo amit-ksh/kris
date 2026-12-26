@@ -4,6 +4,7 @@ import ctypes
 import io
 import os
 import pathlib
+import threading
 import time
 from ctypes import wintypes
 
@@ -120,11 +121,51 @@ def grab_window(hwnd):
         user.ReleaseDC(hwnd, window_dc)
 
 class Windows(Platform):
+    # shared by every task running at once: one keyboard and mouse, and no two tasks in one window
+    working: list = []
+    keyboard = threading.RLock()
+    opening = threading.Lock()
+    _mine = 0                       # tick of the last input Kris itself sent, whichever task sent it
+
     def __init__(self):
         self.target = 0
         self.box = (0, None)        # (window, text box) last used, focused only if keys follow
         self.return_to = 0          # your window, to go back to once a right-click menu is dealt with
-        self._mine = 0              # tick of the last input Kris itself sent
+
+    def claim(self):
+        """A task has started here: other tasks keep out of its window."""
+        if self not in Windows.working:
+            Windows.working.append(self)
+
+    def release(self):
+        if self in Windows.working:
+            Windows.working.remove(self)
+
+    def taken(self) -> set:
+        return {other.target for other in list(Windows.working) if other is not self and other.target}
+
+    def _check_free(self):
+        if self.target in self.taken():
+            raise PlatformError("Another task is working in that window. Open a different one.")
+
+    def front_window(self):
+        """The window you are in, if it is not one of Kris's."""
+        hwnd = user32.GetForegroundWindow()
+        return hwnd if hwnd and pid_of(hwnd) != os.getpid() and self._title(hwnd) not in ("", "Program Manager") else 0
+
+    def use_window(self, handle):
+        self.target, self.box = (handle if handle and handle not in self.taken() else 0), (0, None)
+
+    @contextlib.contextmanager
+    def alone(self):
+        """One task at a time may move focus, type or click. Stop is still noticed while waiting."""
+        while not Windows.keyboard.acquire(timeout=0.2):
+            if self.on_wait:
+                self.on_wait(True)
+        try:
+            yield
+        finally:
+            Windows.keyboard.release()
 
     def user_active(self, quiet: float = QUIET) -> bool:
         return idle_seconds() < quiet and last_input() > self._mine + 60
@@ -134,20 +175,26 @@ class Windows(Platform):
         now = user32.GetForegroundWindow()
         if yours and now and now != yours and pid_of(yours) != pid_of(self.target) and pid_of(now) == pid_of(self.target):
             give_back(yours)
-            self._mine = now_tick()
+            Windows._mine = now_tick()
 
     @contextlib.contextmanager
     def undisturbed(self):
-        yours = user32.GetForegroundWindow()
-        try:
-            yield yours
-        finally:
-            time.sleep(0.05)
-            self.keep_yours(yours)
+        with self.alone():
+            yours = user32.GetForegroundWindow()
+            try:
+                yield yours
+            finally:
+                time.sleep(0.05)
+                self.keep_yours(yours)
 
     @contextlib.contextmanager
     def borrowed(self, keep: bool = False):
         """Take the keyboard and mouse only once you have paused, then hand your window back."""
+        with self.alone(), self._borrow(keep):
+            yield
+
+    @contextlib.contextmanager
+    def _borrow(self, keep: bool):
         started, told = time.time(), False
         while self.user_active():
             if self.on_wait:
@@ -163,7 +210,7 @@ class Windows(Platform):
         try:
             yield
         finally:
-            self._mine = now_tick()
+            Windows._mine = now_tick()
             if yours and pid_of(yours) != pid_of(self.target):
                 time.sleep(0.12)            # let the app take the keys first
                 if keep:
@@ -179,8 +226,8 @@ class Windows(Platform):
         self.target, self.box = 0, (0, None)
 
     def remember_target(self):
-        hwnd = user32.GetForegroundWindow()
-        if hwnd and pid_of(hwnd) != os.getpid() and self._title(hwnd) not in ("", "Program Manager"):
+        hwnd = self.front_window()
+        if hwnd and hwnd not in self.taken():
             self.target = hwnd
 
     @staticmethod
@@ -204,6 +251,7 @@ class Windows(Platform):
     def _focus(self):
         if not self.target or not user32.IsWindow(self.target):
             raise PlatformError("No window to work with. Open the app first.")
+        self._check_free()
         if user32.IsIconic(self.target):
             user32.ShowWindow(self.target, 9)
         if not self._ours(user32.GetForegroundWindow()):
@@ -217,6 +265,7 @@ class Windows(Platform):
     def snapshot(self) -> Snapshot:
         if not self.target or not user32.IsWindow(self.target):
             return Snapshot("no window selected", [])
+        self._check_free()
         if user32.IsIconic(self.target):
             user32.ShowWindow(self.target, 4)       # restore without taking the keyboard
         found = self._walk()
@@ -235,10 +284,12 @@ class Windows(Platform):
 
     def _popups(self) -> list:
         """Menus, drop-downs and dialogs the target has opened: separate windows that are part of it."""
-        found = []
+        found, taken = [], self.taken()
 
         @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
         def each(hwnd, _):
+            if hwnd in taken or user32.GetWindow(hwnd, 4) in taken:      # another task's menu or dialog
+                return True
             if hwnd != self.target and user32.IsWindowVisible(hwnd) and pid_of(hwnd) == pid_of(self.target):
                 kind = ctypes.create_unicode_buffer(256)
                 user32.GetClassNameW(hwnd, kind, 256)
@@ -383,6 +434,7 @@ class Windows(Platform):
         """Press it through accessibility where possible, so your mouse and keyboard stay yours."""
         if not user32.IsWindow(self.target):
             raise PlatformError("That window has closed.")
+        self._check_free()
         if how in ("double", "right"):                      # only a real mouse can do these
             return self._mouse(element, how)
         # on a list, tree or grid item "press" means open it, so a single click only selects
@@ -427,34 +479,14 @@ class Windows(Platform):
         """Set the value directly where possible, so your own typing cannot mix in, then read it back."""
         if not user32.IsWindow(self.target):
             raise PlatformError("That window has closed.")
+        self._check_free()
         self.box = (self.target, element)           # an Enter that follows belongs here
         pattern = element.ref.GetPattern(auto.PatternId.ValuePattern)
         if element.role == "row":
             return self._type_cell(element, pattern, text)
         if pattern and not pattern.IsReadOnly:
-            before = pattern.Value
-            yours = user32.GetForegroundWindow()
-            try:
-                if self.on_type and len(text) <= 800:       # write it where you can watch
-                    steps = min(len(text), 18)
-                    for i in range(1, steps):
-                        part = text[:len(text) * i // steps]
-                        pattern.SetValue(part, waitTime=0)
-                        self.keep_yours(yours)
-                        self.on_type(part)
-                        time.sleep(0.02)
-                for _ in range(2):
-                    pattern.SetValue(text, waitTime=0)
-                    time.sleep(0.06)
-                    self.keep_yours(yours)
-                    if same_text(pattern.Value, text):
-                        return
-            except PlatformError:
-                raise
-            except BaseException:
-                pattern.SetValue(before, waitTime=0)        # stopped half way: put the old text back
-                raise
-            raise PlatformError("The field did not keep the text I typed. Please check it.")
+            with self.alone():
+                return self._set_value(pattern, text)
         with self.borrowed():
             element.ref.SetFocus()
             step = max(1, len(text) // 60)
@@ -465,6 +497,31 @@ class Windows(Platform):
                 if self.on_type:
                     self.on_type(text[:start + step])
                 time.sleep(0.01)
+
+    def _set_value(self, pattern, text: str):
+        before = pattern.Value
+        yours = user32.GetForegroundWindow()
+        try:
+            if self.on_type and len(text) <= 800:       # write it where you can watch
+                steps = min(len(text), 18)
+                for i in range(1, steps):
+                    part = text[:len(text) * i // steps]
+                    pattern.SetValue(part, waitTime=0)
+                    self.keep_yours(yours)
+                    self.on_type(part)
+                    time.sleep(0.02)
+            for _ in range(2):
+                pattern.SetValue(text, waitTime=0)
+                time.sleep(0.06)
+                self.keep_yours(yours)
+                if same_text(pattern.Value, text):
+                    return
+        except PlatformError:
+            raise
+        except BaseException:
+            pattern.SetValue(before, waitTime=0)        # stopped half way: put the old text back
+            raise
+        raise PlatformError("The field did not keep the text I typed. Please check it.")
 
     def _type_cell(self, element: Element, pattern, text: str):
         """Spreadsheet cells: set the value if the app honours it, otherwise select the cell and type."""
@@ -530,6 +587,10 @@ class Windows(Platform):
             user32.SetCursorPos(mine.x, mine.y)
 
     def open_app(self, name: str):
+        with Windows.opening:                   # two tasks must not grab the same new window
+            self._open_app(name)
+
+    def _open_app(self, name: str):
         wanted = name.strip().lower()
         path = APPS.get(wanted)
         if not path:
@@ -548,10 +609,10 @@ class Windows(Platform):
             return wanted_title in title.lower()
 
         os.startfile(path)
-        found = None
+        found, taken = None, self.taken()
         for attempt in range(40):
             time.sleep(0.2)
-            windows = open_windows()
+            windows = {h: title for h, title in open_windows().items() if h not in taken}
             fresh = [h for h in windows if h not in before]
             found = next((h for h in fresh if named(windows[h])), None)
             if not found and attempt >= 8:          # an app that reuses its window, or names it differently
@@ -559,7 +620,9 @@ class Windows(Platform):
             if found:
                 break
         if not found:
-            raise PlatformError(f"{name} did not open a window.")
+            busy_there = any(wanted_title in title.lower() for h, title in open_windows().items() if h in taken)
+            raise PlatformError(f"Another task is using {name}. Wait for it, or use a different app." if busy_there
+                                else f"{name} did not open a window.")
         self.target, self.box = found, (0, None)
         time.sleep(0.3)
         if busy and yours and pid_of(yours) != pid_of(found):

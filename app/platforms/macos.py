@@ -30,6 +30,13 @@ class Mac(Platform):
         if app and app.processIdentifier() != os.getpid():
             self.pid, self.name = app.processIdentifier(), str(app.localizedName())
 
+    def front_window(self):
+        app = NSWorkspace.sharedWorkspace().frontmostApplication()
+        return (app.processIdentifier(), str(app.localizedName())) if app and app.processIdentifier() != os.getpid() else 0
+
+    def use_window(self, handle):
+        self.pid, self.name = handle or (0, "")
+
     def release_target(self):
         self.pid, self.name = 0, ""
 

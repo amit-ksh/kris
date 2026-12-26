@@ -17,6 +17,7 @@ from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QSystemTrayIcon
 from . import cursor, demo, feather, hotkeys as keyboard_chords, local, safety, secrets, translate, voice
 from .agent import Agent
 from .config import Settings, data_dir
+from .crew import ANOTHER, Crew
 from .dictate import Dictation
 from .documents import Documents, FILL_REQUEST
 from .history import History
@@ -111,7 +112,9 @@ class Kris(QObject):
         self.documents = Documents(self)
         self.routines = Routines()
         self.offered = None                       # a schedule waiting for your yes
-        self.pending = []                         # scheduled tasks waiting for Kris to be free
+        self.crew = Crew(self)                    # clones and the queue
+        self.user_window = 0                      # the last window you were in
+        self.board_open = False
 
     # ----- helpers for voice -----
     def is_open(self) -> bool:
@@ -169,8 +172,34 @@ class Kris(QObject):
         """Safe to call from any thread."""
         self.internal.emit(event)
 
+    def publish(self, event: dict):
+        """To the interface only (already on the main thread)."""
+        self.event.emit(json.dumps(event))
+
+    def clone_needs(self, job, need):
+        """A clone is waiting for you: bring the board up without taking the keyboard."""
+        if self.tray:
+            self.tray.showMessage(f"{job.name} needs you", need[:200], self.tray.icon(), 8000)
+        self._say(f"{job.name} needs your OK. {need}")
+        self._compact(False)
+        if self.window and not self.window.isVisible():
+            self._reveal()
+        self.publish({"type": "show_board"})
+
+    def clone_done(self, job):
+        if self.tray and not (self.window and self.window.isVisible() and self.board_open):
+            self.tray.showMessage(f"{job.name} finished", job.summary[:200], self.tray.icon(), 8000)
+
     def _on_main(self, event):
         kind = event["type"]
+        if kind == "clone":
+            return self.crew.handle(event["id"], event["event"])
+        if kind == "clone_ended":
+            return self.crew.next()
+        if kind == "free":
+            return self.crew.next()
+        if kind in ("thinking", "step", "typing", "waiting", "approval", "question", "expired", "undo_available", "done"):
+            self.crew.main_event(event)
         hidden = self.window is not None and not self.window.isVisible()       # before anything reveals it
         if kind in ("highlight", "reading") and self.pointer and event.get("rect"):
             mode = "watch" if self.guiding else self.settings["work_mode"]
@@ -244,8 +273,8 @@ class Kris(QObject):
                 self.pointer.think(False)
                 self.pointer.feel("done" if event["status"] == "done" else "fail")
                 self.pointer.leave(1.4)
-        if kind == "step":
-            self._compact(True)
+        if kind == "step" and not (self.board_open and self.window and self.window.width() != PILL[0]):
+            self._compact(True)                     # not while you are looking at the board
         if kind in ("approval", "question", "done"):
             self._compact(False, reveal=not (kind == "done" and hidden))     # hidden stays hidden
             if self.window and not self.window.isVisible() and kind != "done":
@@ -264,6 +293,7 @@ class Kris(QObject):
                 self.hold_end()
             return
         if kind == "stop_key":
+            self.crew.stop_all()
             self.hold_timer.stop()
             if self.holding or self.dictation.active:
                 self.cancel_mic()
@@ -585,6 +615,10 @@ class Kris(QObject):
                 self.agent.resume()
             return self.event.emit(json.dumps({"type": "notice", "text": error or "I did not catch that. Try again."}))
         if self.busy and self.agent:
+            another = ANOTHER.match(text)
+            if another and self.crew.add(another[1]):
+                self.agent.resume()
+                return self._island(f"A clone is on it: {another[1]}")
             self.agent.note(text)
             return self._island(f"Got it: {text}")
         self._island(f"“{text}”")
@@ -606,7 +640,8 @@ class Kris(QObject):
         self.event.emit(json.dumps({"type": "focus"}))
 
     def watch_target(self):
-        if not self.busy and not self.pending:
+        self.user_window = self.platform.front_window() or self.user_window
+        if not self.busy:
             before = self.platform.window_title()
             self.platform.remember_target()
             if self.platform.window_title() != before:
@@ -788,8 +823,9 @@ class Kris(QObject):
         return self.state()
 
     def do_signout(self, data):
+        self.crew.stop_all()
         self.do_stop({})
-        self.last, self.turns, self.pending, self.offered = None, [], [], None
+        self.last, self.turns, self.offered = None, [], None
         self.documents.forget()
         secrets.forget("sarvam")
         secrets.forget("custom")
@@ -800,6 +836,58 @@ class Kris(QObject):
         allowed = {"speak", "ask_moves", "vision", "history", "theme", "limits", "microphone", "translate_to", "work_mode", "glow"}
         self.settings.update({k: v for k, v in data.get("values", {}).items() if k in allowed})
         return self.state()
+
+    # ----- clones -----
+    def do_add_task(self, data):
+        task = str(data.get("task", "")).strip()[:2000]
+        if not task:
+            return {"ok": False}
+        routine = self.routines.task_for(task)
+        if routine:
+            task = routine["task"]
+        later = None if routine else parse_schedule(task)
+        if later:
+            self.offer_schedule({**later, "typed": task})
+            return {"ok": True, "offered": True}
+        if not self.busy and not self.crew.running():
+            self.start_main(task, False)
+            return {"ok": True}
+        return {"ok": self.crew.add(task)}
+
+    def start_main(self, task, scheduled):
+        """Ask the interface to start a task as if you had typed it."""
+        if self.window and not self.window.isVisible():
+            self._reveal()
+        self.publish({"type": "scheduled", "task": task, "scheduled": scheduled})
+
+    def do_board(self, data):
+        return self.crew.state()
+
+    def do_board_view(self, data):
+        self.board_open = bool(data.get("open"))
+
+    def do_clone_reply(self, data):
+        self.crew.reply(data.get("job"), data.get("id"), data.get("value"))
+
+    def do_clone_note(self, data):
+        self.crew.note(data.get("job"), str(data.get("text", "")))
+
+    def do_clone_stop(self, data):
+        self.crew.stop(data.get("job"))
+
+    def do_clone_undo(self, data):
+        job = self.crew.find(data.get("job"))
+        return {"message": job.files.undo() if job and job.files else "Nothing to undo."}
+
+    def do_unqueue(self, data):
+        self.crew.unqueue(int(data.get("index", -1)))
+
+    def do_clear_board(self, data):
+        self.crew.clear()
+
+    def do_stop_all(self, data):
+        self.crew.stop_all()
+        self.do_stop({})
 
     # ----- routines and schedules -----
     def do_routines(self, data):
@@ -860,17 +948,12 @@ class Kris(QObject):
                 self.notify("Reminder", item["task"])
                 self._say("Reminder. " + item["task"])
             else:
-                self.pending.append(item["task"])
-        self.run_pending()
-
-    def run_pending(self):
-        if not self.pending or self.busy or self.listening or not self.settings["signed_in"] or self.settings["signed_in"] == "demo":
-            return
-        task = self.pending.pop(0)
-        self.notify("Running your scheduled task", task)
-        if self.window and not self.window.isVisible():
-            self._reveal()
-        self.event.emit(json.dumps({"type": "scheduled", "task": task}))
+                self.notify("Running your scheduled task", item["task"])
+                if not self.busy and not self.crew.running():
+                    self.start_main(item["task"], True)
+                else:
+                    self.crew.add(item["task"], scheduled=True)
+        self.crew.next()
 
     def do_history(self, data):
         return self.history.all()
@@ -912,8 +995,10 @@ class Kris(QObject):
 
     def do_run(self, data):
         task = str(data.get("task", "")).strip()[:2000]
-        if not task or self.busy or not self.settings["signed_in"]:
+        if not task or not self.settings["signed_in"]:
             return
+        if self.busy:
+            return self.do_add_task({"task": task})
         demo_mode = self.settings["signed_in"] == "demo"
         how = data.get("how") or "do"
         self.spoken = bool(data.get("spoken"))
@@ -944,6 +1029,8 @@ class Kris(QObject):
         except ProviderError as error:
             self.send({"type": "done", "status": "failed", "summary": str(error)})
             return
+        self.platform.claim()
+        self.crew.begin_main(task)
         self.agent.selection = "" if demo_mode or scheduled else self.selection
         self.agent.reader = None if demo_mode else self.documents.fetch
         if scheduled:                       # nobody may be watching: start from no window, and wait for your OK
@@ -992,6 +1079,8 @@ class Kris(QObject):
                     self.send({"type": "notice", "text": f"Could not speak the reply: {error}"})
         finally:
             self.busy = False
+            self.platform.release()
+            self.send({"type": "free"})
 
     def do_correct(self, data):
         """Hold the task and open the full window so a correction can be typed."""

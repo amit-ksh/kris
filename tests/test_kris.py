@@ -1,6 +1,7 @@
 import datetime
 import json
 import pathlib
+import sys
 import tempfile
 import threading
 import time
@@ -9,12 +10,12 @@ import unittest
 
 from pynput import keyboard
 
-from app import demo, documents, feather, local, routines, safety, talk, translate, voice
+from app import crew, demo, documents, feather, local, routines, safety, talk, translate, voice
 from app.hotkeys import Chord
 from app import providers
 from app.agent import Agent
 from app.config import Settings
-from app.platforms.base import Element, Platform, Snapshot, tidy
+from app.platforms.base import Element, Platform, PlatformError, Snapshot, tidy
 from app.platforms.files import FileError, Files
 from app.providers import Provider, ProviderError, safe_url
 from app.usage import LimitReached, Usage
@@ -520,6 +521,49 @@ class Schedules(unittest.TestCase):
             self.assertEqual((store.task_for(said) or {}).get("name"), "Start my day", said)
         self.assertIsNone(store.task_for("start my day by opening mail"))
         self.assertFalse(store.save("  ", "x"))
+
+@unittest.skipUnless(sys.platform == "win32", "Windows window control")
+class SharedComputer(unittest.TestCase):
+    def test_two_tasks_never_work_in_the_same_window(self):
+        from app.platforms.windows import Windows
+        one, two = Windows(), Windows()
+        one.target = 101
+        one.claim()
+        try:
+            two.use_window(101)
+            self.assertEqual(two.target, 0)
+            two.target = 101
+            self.assertRaisesRegex(PlatformError, "Another task", two._check_free)
+            one._check_free()
+            one.release()
+            two.use_window(101)
+            self.assertEqual(two.target, 101)
+        finally:
+            one.release()
+
+    def test_only_one_task_has_the_keyboard_at_a_time(self):
+        from app.platforms.windows import Windows
+        order, inside = [], threading.Event()
+
+        def first():
+            with Windows().alone():
+                inside.set()
+                time.sleep(0.3)
+                order.append("first done")
+
+        worker = threading.Thread(target=first)
+        worker.start()
+        inside.wait(2)
+        with Windows().alone():
+            order.append("second")
+        worker.join()
+        self.assertEqual(order, ["first done", "second"])
+
+    def test_a_new_task_is_told_apart_from_a_correction(self):
+        for said in ("new task: open calculator", "also open calculator", "aur ek kaam, calculator kholo"):
+            self.assertTrue(crew.ANOTHER.match(said), said)
+        for said in ("no, use the other file", "newer files only", "alsore"):
+            self.assertIsNone(crew.ANOTHER.match(said), said)
 
 class FeatherMoods(unittest.TestCase):
     MOODS = ("think", "read", "move", "type", "click", "keys", "open", "scroll", "files", "ask", "wait", "listen", "done", "fail", "point")

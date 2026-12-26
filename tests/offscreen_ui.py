@@ -301,5 +301,68 @@ kris.tick(datetime.datetime.fromtimestamp(kris.routines.schedules.all()[-1]["at"
 check("scheduled task: starts from no window and runs", until(done, 10) and kris.platform.released and kris.platform.did == [("open", "notepad")]
       and kris.agent.approval_wait == 1800, str(kris.platform.did))
 
+# Clones: several tasks at once, each with its own pretend computer
+class ByTask:
+    """A scripted model that behaves according to the task it is given."""
+    vision_model = ""
+
+    def __init__(self):
+        self.turn = 0
+
+    def chat(self, messages, tools):
+        task, self.turn = messages[1]["content"], self.turn + 1
+        time.sleep(0.25)
+        if "slow" in task and self.turn < 30:
+            return local.Local._call("get_screen", {})
+        if "risky" in task and self.turn == 1:
+            return local.Local._call("get_screen", {})
+        if "risky" in task and self.turn == 2:
+            return local.Local._call("click", {"element_id": 1})
+        return local.Local._call("finish", {"summary": f"Finished {task}."})
+
+computers = []
+def computer():
+    made = Pretend()
+    made.snapshot = lambda: Snapshot("Practice", [Element(1, "button", "Delete all", "", False, (230, 250, 120, 30), object())])
+    computers.append(made)
+    return made
+
+kris.crew.platform = computer
+kris.provider = lambda: ByTask()
+kris.platform.snapshot = lambda: Snapshot("Practice", [Element(1, "button", "Save", "", False, (230, 250, 120, 30), object())])
+kris.platform.did.clear()
+events.clear()
+js("window.kris.show('home'); window.kris.start('slow first task')")
+until(lambda: kris.busy, 5)
+js("document.getElementById('more').click()")
+pump(0.3)
+check("clones: you can ask for more while one runs", "1 task running" in (js("document.getElementById('view').innerText") or ""))
+js("window.kris.start('risky second task')")
+check("clones: the board opens", until(lambda: js("!!document.getElementById('addform')"), 8))
+check("clones: approval says which clone and what", until(lambda: js("!!document.getElementById('byes')"), 10)
+      and "Clone 1" in js("document.querySelector('.ask-card').innerText") and "Delete all" in js("document.querySelector('.ask-card').innerText"))
+kris.window.grab().save(str(shots / "off_board.png"))
+check("clones: nothing is done before you approve", not computers[0].did)
+js("document.getElementById('addtask').value='half typed'; document.getElementById('byes').dataset.same='1'")
+pump(1.5)                                          # the first task keeps updating the board meanwhile
+check("clones: updates keep your typing and the same Approve button",
+      js("document.getElementById('addtask').value") == "half typed" and js("document.getElementById('byes').dataset.same") == "1")
+js("document.getElementById('addtask').value=''")
+for name in ("third", "fourth", "fifth"):
+    js(f"document.getElementById('addtask').value='slow {name} task'; document.getElementById('addform').requestSubmit()")
+    pump(0.3)
+state = kris.crew.state()
+check("clones: three at once and the rest wait", len(kris.crew.running()) == 2 and len(state["queued"]) == 2 and kris.busy, str((len(kris.crew.running()), state["queued"])))
+js("document.getElementById('byes').click()")
+check("clones: approving acts in that clone only", until(lambda: computers[0].did == [("click", "Delete all")], 8) and not kris.platform.did, str(computers[0].did))
+check("clones: a queued task starts when one finishes", until(lambda: len(kris.crew.state()["queued"]) == 1, 10))
+pump(0.6)
+kris.window.grab().save(str(shots / "off_board2.png"))
+js("document.getElementById('stopall').click()")
+check("clones: stop all stops every task and empties the queue", until(lambda: not kris.busy and not kris.crew.running() and not kris.crew.queue, 10),
+      str(kris.crew.state()))
+js("document.getElementById('clearb')?.click()")
+check("clones: finished ones can be cleared", until(lambda: not kris.crew.in_use(), 5))
+
 print(f"\n{sum(results.values())}/{len(results)} passed")
 sys.exit(0 if all(results.values()) else 1)

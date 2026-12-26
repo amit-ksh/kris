@@ -24,7 +24,7 @@ const COPIED=["Translate copied text","Whatever you last copied","globe","#14a38
 const DOCS=[{action:"document",name:"Read a document",sub:"Summarise or question a PDF, bill or photo",icon:"note",c:"#0a84ff"},
  {action:"document",fill:true,name:"Fill the form in front from a document",sub:"You check every value before it is typed",icon:"form",c:"#8b5cf6"}];
 let doc=null;             // the document being worked with
-let routines=[],offer=null;
+let routines=[],offer=null,board={jobs:[],queued:[],limit:3};
 let text=null;            // the translation, explanation or plan being shown
 let how="do";             // do it, show me, or preview
 
@@ -47,12 +47,13 @@ function burst(){
 
 function show(name){
   cancelMic();
+  if((view==="board")!==(name==="board"))call("board_view",{open:name==="board"});
   view=name;
-  document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.go===name||(name==="run"&&b.dataset.go==="home")));
+  document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.go===name||((name==="run"||name==="board")&&b.dataset.go==="home")));
   $("tabs").hidden=!S.signed_in;
   $("slot").innerHTML="";
   $("view").innerHTML=`<div class="view"></div>`;
-  ({welcome,home,run:drawRun,history,settings,text:drawText,doc:drawDoc,routines:drawRoutines,offer:drawOffer})[name]($("view").firstChild);
+  ({welcome,home,run:drawRun,history,settings,text:drawText,doc:drawDoc,routines:drawRoutines,offer:drawOffer,board:drawBoard})[name]($("view").firstChild);
 }
 
 /* ---------- sign in ---------- */
@@ -101,7 +102,8 @@ function home(el){
   const practice=S.signed_in==="demo";if(practice)how="do";
   const hint=()=>how==="do"?modes.find(x=>x[0]===S.settings.work_mode)?.[2]||"":hows.find(x=>x[0]===how)[2];
   const pills=(list,attr,on)=>list.map(([v,n,d])=>`<button role="radio" data-${attr}="${v}" aria-checked="${on===v}" title="${d}">${n}</button>`).join("");
-  el.innerHTML=`<div class="modes">${practice?"":`<span class="grp" role="radiogroup" aria-label="What Kris does">${pills(hows,"how",how)}</span>`}<span class="grp" id="workgrp" role="radiogroup" aria-label="How Kris works" ${how==="do"?"":"hidden"}>${pills(modes,"work",S.settings.work_mode)}</span><span id="modehint">${hint()}</span></div>
+  const live=board.jobs.filter(j=>j.status==="working"||j.status==="waiting").length||(run&&!run.result?1:0);
+  el.innerHTML=`${live||board.jobs.length||board.queued.length?`<button class="running" id="viewtasks"><span class="mark thinking"></span><span class="t">${live?`${live} task${live>1?"s":""} running`:"Tasks finished"}<small>${live?"Type another and a clone takes it":"See what they did"}</small></span><span class="chev"></span></button>`:""}<div class="modes">${practice?"":`<span class="grp" role="radiogroup" aria-label="What Kris does">${pills(hows,"how",how)}</span>`}<span class="grp" id="workgrp" role="radiogroup" aria-label="How Kris works" ${how==="do"?"":"hidden"}>${pills(modes,"work",S.settings.work_mode)}</span><span id="modehint">${hint()}</span></div>
   <div class="wave" id="wave" hidden>${"<i></i>".repeat(40)}</div>${picked?`<div class="selection"><span class="quote">${esc(picked)}</span><select class="field" id="lang" aria-label="Translate to">${options}</select><button class="x" id="dropsel" aria-label="Forget selected text" title="Forget selected text"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div>`:""}<p class="group" id="heading"></p><div class="list" id="list"></div>`;
   const q=$("q"),demo=S.signed_in==="demo",DEMO="Clean up the practice Downloads folder";
   const glide=()=>{const hl=$("hl"),on=$("list").querySelectorAll(".item")[sel];if(!hl)return;
@@ -140,6 +142,7 @@ function home(el){
     S=await call("settings",{values:{work_mode:b.dataset.work}});$("modehint").textContent=hint();q.focus()});
   el.querySelectorAll("[data-how]").forEach(b=>b.onclick=()=>{how=b.dataset.how;
     el.querySelectorAll("[data-how]").forEach(x=>x.setAttribute("aria-checked",x===b));$("workgrp").hidden=how!=="do";$("modehint").textContent=hint();q.placeholder=how==="ask"?"Ask about the window in front…":"Ask Kris anything…";q.focus()});
+  if($("viewtasks"))$("viewtasks").onclick=()=>show(board.jobs.length||board.queued.length?"board":"run");
   $("list").classList.add("stagger");draw();q.focus();
   call("routines").then(r=>{if(r&&view==="home"&&r.routines.length!==routines.length){routines=r.routines;draw()}else if(r)routines=r.routines});
 }
@@ -147,7 +150,10 @@ function level(v){const bars=document.querySelectorAll("#wave i");bars.forEach((
 
 /* ---------- running ---------- */
 function start(task,spoken=false,scheduled=false){
-  if(!task||(run&&!run.result))return;
+  if(!task)return;
+  if(run&&!run.result){                      // busy: a clone takes it
+    if(how!=="do"&&!spoken)return toast("Finish or stop the running task first.");
+    return call("add_task",{task}).then(r=>{if(!r.ok)toast("That could not be started.");else if(!r.offered)show("board")})}
   const way=spoken&&how==="preview"?"do":how;       // something said aloud is meant to happen
   if((way==="preview"||way==="ask")&&S.signed_in!=="demo")return look(way,task);
   run={task,steps:[],notes:[],card:null,result:null,thinking:true,undo:false};mark("thinking");state("Working","busy");$("pilltext").textContent="Thinking…";$("pillsub").textContent=task;
@@ -158,10 +164,11 @@ function look(action,task){run=null;text={action,task,waiting:true};mark("thinki
 function drawRun(el){
   if(!run)return home(el);
   title(run.result?"Finished":"Working on it");
-  el.innerHTML=`<div class="task">${ico("play","#14a38c")}<span class="t">${esc(run.task)}${run.notes.map(n=>`<small>+ ${esc(n)}</small>`).join("")}</span>${run.result?"":`<button class="b sm danger" id="stop">Stop</button>`}</div><ul class="trail" id="trail"></ul><div id="live"></div>
+  el.innerHTML=`<div class="task">${ico("play","#14a38c")}<span class="t">${esc(run.task)}${run.notes.map(n=>`<small>+ ${esc(n)}</small>`).join("")}</span>${run.result?"":`<button class="b sm" id="more">Add a task</button><button class="b sm danger" id="stop">Stop</button>`}</div><ul class="trail" id="trail"></ul><div id="live"></div>
     ${run.result?"":`<form class="note" id="noteform"><input class="field" id="note" autocomplete="off" aria-label="Correct or add something" placeholder="Correct or add something while Kris works…"><button class="b sm">Send</button></form>`}`;
   run.steps.forEach((s,i)=>step(i,s));live();
   const s=$("stop");if(s)s.onclick=()=>call("stop");
+  if($("more"))$("more").onclick=()=>show("home");
   const f=$("noteform");if(f)f.onsubmit=e=>{e.preventDefault();const v=$("note").value.trim();$("note").value="";
     if(!v)return call("resume");
     if(run.card?.type==="approval"){run.card=null;live()}
@@ -260,6 +267,39 @@ function docEvent(ev){
   mark(ev.type==="document_error"?"":"done");show("doc");
 }
 
+/* ---------- clones ---------- */
+const STATUS={working:"Working",waiting:"Needs you",done:"Done",failed:"Problem",stopped:"Stopped"};
+/* each part is rewritten only when it changes, so nothing flickers, a button cannot vanish under your
+   click, and what you are typing stays put */
+function drawBoard(el){
+  title("Tasks");
+  if(!$("bcard")){
+    el.innerHTML=`<div id="bcard"></div><div id="blist"></div><form class="note" id="addform"><input class="field" id="addtask" autocomplete="off" aria-label="Another task" placeholder="Another task… up to ${board.limit} run at once"><button class="b sm primary">Add</button></form><div id="bacts" class="actions"></div>`;
+    $("addform").onsubmit=async e=>{e.preventDefault();const task=$("addtask").value.trim();if(!task)return;$("addtask").value="";const r=await call("add_task",{task});if(!r.ok)toast("That could not be started.")};
+    el.onclick=async e=>{const t=e.target.closest("button");if(!t)return;const d=t.dataset;
+      if(t.id==="byes"||t.id==="bno")return boardReply(t.id==="byes");
+      if(t.id==="stopall")return call("stop_all");
+      if(t.id==="clearb"){await call("clear_board");board={...board,jobs:[]};run=null;return show("home")}
+      if(d.stop!==undefined)return +d.stop?call("clone_stop",{job:+d.stop}):call("stop");
+      if(d.undo!==undefined){t.disabled=true;return toast((await call("clone_undo",{job:+d.undo})).message)}
+      if(d.unqueue!==undefined)call("unqueue",{index:+d.unqueue})};
+    el.addEventListener("submit",e=>{if(e.target.id==="bask"){e.preventDefault();boardReply($("bans").value.trim())}});
+  }
+  const jobs=board.jobs,waiting=jobs.filter(j=>j.card),first=waiting[0],live=jobs.filter(j=>j.status==="working"||j.status==="waiting");
+  put("bcard",!first?"":first.card.type==="approval"
+    ?`<div class="card ask-card" role="alertdialog" aria-label="Approval needed"><div class="head">${ico("shield","#f08c00")}<h3>${esc(first.name)}: ${esc(first.card.title)}</h3></div><p class="pad below">For “${esc(first.task)}”${waiting.length>1?` · ${waiting.length-1} more waiting`:""}</p><ul>${first.card.detail.map(d=>`<li>${esc(d)}</li>`).join("")}</ul><div class="two"><button class="b" id="bno">Cancel</button><button class="b primary" id="byes">Approve <kbd>Ctrl ↵</kbd></button></div></div>`
+    :`<div class="card"><div class="head">${ico("note","#0a84ff")}<h3>${esc(first.name)}: ${esc(first.card.text)}</h3></div><form class="row" id="bask"><input class="field" id="bans" style="flex:1" autocomplete="off" aria-label="Your answer"><button class="b primary">Reply</button></form></div>`);
+  put("blist",(jobs.length?`<div class="box">${jobs.map(j=>`<div class="set job"><i class="dot" style="--c:${esc(j.colour)}"></i><span class="t">${esc(j.name)} · ${esc(j.task)}<small>${esc(j.status==="working"?j.step:j.status==="waiting"?"Waiting for you":j.summary)}</small></span><span class="meta ${esc(j.status)}">${STATUS[j.status]||""}</span>${j.status==="working"||j.status==="waiting"?`<button class="b sm danger" data-stop="${j.job}">Stop</button>`:j.undo&&j.job?`<button class="b sm" data-undo="${j.job}">Undo</button>`:""}</div>`).join("")}</div>`:`<p class="below">No tasks running.</p>`)
+    +(board.queued.length?`<p class="group">Waiting for a free clone</p><div class="box">${board.queued.map((t,i)=>`<div class="set"><span class="t">${esc(t)}</span><button class="b sm" data-unqueue="${i}">Remove</button></div>`).join("")}</div>`:""));
+  put("bacts",live.length?`<button class="b danger" id="stopall">Stop all</button>`:`<button class="b" id="clearb">Clear finished</button>`);
+}
+function put(id,html){const part=$(id);if(part.dataset.html!==html){part.dataset.html=html;part.innerHTML=html}}
+function boardReply(value){
+  const first=board.jobs.find(j=>j.card);if(!first)return;const id=first.card.id;first.card=null;
+  if(first.job)call("clone_reply",{job:first.job,id,value});else{if(run?.card?.id===id){run.card=null;run.thinking=true}call("reply",{id,value})}
+  drawBoard($("view").firstChild);
+}
+
 /* ---------- routines and schedules ---------- */
 async function drawRoutines(el){
   title("Routines");
@@ -349,7 +389,9 @@ function on(ev){
   if(ev.type==="level"){const p=$("pill");if(p.classList.contains("listening")){p.querySelectorAll(".beats i").forEach((b,i)=>b.style.transform=`scaleY(${Math.min(1,.22+ev.value*(1.1-Math.abs(i-1.5)*.25)*(.6+Math.random()*.7))})`);return}return level(ev.value)}
   if(ev.type==="island"){if(!run||run.result)$("pillsub").textContent=ev.talking?"Conversation":"";$("pill").classList.toggle("listening",ev.listening);$("pill").classList.toggle("talking",!!ev.talking);$("pilltext").textContent=ev.text;if(!ev.listening)$("pill").querySelectorAll(".beats i").forEach(b=>b.style.transform="");return}
   if(ev.type==="schedule_offer"){run=null;offer=ev;mark();return show("offer")}
-  if(ev.type==="scheduled"){run=null;how="do";return start(ev.task,false,true)}
+  if(ev.type==="scheduled"){run=null;how="do";return start(ev.task,false,!!ev.scheduled)}
+  if(ev.type==="board"){board=ev;if(view==="board")drawBoard($("view").firstChild);return}
+  if(ev.type==="show_board"){if(view!=="board")show("board");return}
   if(ev.type==="selection"){S.selection=ev.selection;if(view==="home"){const typed=$("q")?.value||"";show("home");if(typed){$("q").value=typed;$("q").dispatchEvent(new Event("input"))}}else if(ev.selection&&(!run||run.result)){if(run)run=null;show("home")}return}
   if(ev.type==="text_result"){if(!text)return;text={...text,...ev,waiting:false};mark(ev.ok?"done":"");state(ev.ok?"Done":"Failed",ev.ok?"ok":"bad");if(view==="text")show("text");return}
   if(ev.type==="heard"){micOff();mark();state("Ready");
@@ -372,17 +414,17 @@ function on(ev){
   if(ev.type==="correct"){show("run");$("note")?.focus();state("Paused. Type a correction, or press Enter to carry on","wait")}
   if(ev.type==="undo_available")run.undo=true;
   if(ev.type==="expired"&&run.card?.id===ev.id){run.card=null;run.thinking=true;mark("thinking");state("Working","busy");live();toast(ev.kind==="approval"?"No answer, so I did not do it.":"No answer to my question.")}
-  if(ev.type==="approval"||ev.type==="question"){run.card=ev;run.thinking=false;mark("asking");state("Waiting for you","wait");view==="run"?live():show("run")}
+  if(ev.type==="approval"||ev.type==="question"){run.card=ev;run.thinking=false;mark("asking");state("Waiting for you","wait");view==="board"?0:view==="run"?live():show("run")}
   if(ev.type==="done"){run.result=ev;run.card=null;run.thinking=false;mark("done");state(ev.status==="done"?"Done":ev.status==="stopped"?"Stopped":"Failed",ev.status==="done"?"ok":"bad");
-    show("run");if(ev.status==="done")burst();call("state").then(s=>S=s)}
+    if(view!=="board")show("run");if(ev.status==="done")burst();call("state").then(s=>S=s)}
 }
 
 document.addEventListener("keydown",e=>{
   if((e.ctrlKey||e.metaKey)&&S?.signed_in&&(e.key===","||e.key.toLowerCase()==="h")){e.preventDefault();return show(e.key===","?"settings":"history")}
-  if(e.key==="Escape"){if(e.target.id==="note"){if(e.target.value){e.target.value="";return}if(run&&!run.result&&!run.card){call("resume");state("Working","busy");e.target.blur();return}}if(run?.card?.type==="approval")return answer(false);if(run&&!run.result&&view==="run")return call("stop");if(view!=="home"&&S.signed_in){if(run?.result)run=null;return show("home")}return call("hide")}
-  if(e.key==="Enter"&&e.ctrlKey&&run?.card?.type==="approval")answer(true);
+  if(e.key==="Escape"){if(e.target.id==="note"){if(e.target.value){e.target.value="";return}if(run&&!run.result&&!run.card){call("resume");state("Working","busy");e.target.blur();return}}if(view==="board")return show("home");if(run?.card?.type==="approval")return answer(false);if(run&&!run.result&&view==="run")return call("stop");if(view!=="home"&&S.signed_in){if(run?.result)run=null;return show("home")}return call("hide")}
+  if(e.key==="Enter"&&e.ctrlKey){if(view==="board")return $("byes")?.click();if(run?.card?.type==="approval")answer(true)}
 });
-$("tabs").onclick=e=>{const b=e.target.closest("button");if(b){if(b.dataset.go==="home"&&run&&!run.result)return show("run");show(b.dataset.go)}};
+$("tabs").onclick=e=>{const b=e.target.closest("button");if(b){if(b.dataset.go==="home"&&view!=="run"&&run&&!run.result)return show("run");show(b.dataset.go)}};
 $("close").onclick=()=>call("hide");$("pillstop").onclick=()=>call("stop");$("pillfix").onclick=()=>call("correct");
 for(const id of ["head","pill"])$(id).addEventListener("mousedown",e=>{if(e.button===0&&!e.target.closest("button,input,select"))call("drag")});
 
