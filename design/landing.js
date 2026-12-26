@@ -45,6 +45,9 @@ function play(p){
   else point(p<.84?folders.children[1]:$("done").querySelector("u"),.55,.5);
 }
 
+/* the feathers step back while the long list crosses the middle of the screen */
+new IntersectionObserver(([e])=>$("feathers").classList.toggle("hush",e.isIntersecting),{rootMargin:"-45% 0px -45% 0px"}).observe($("can"));
+
 const ribbon=document.querySelector(".ribbon div");
 ribbon.innerHTML+=ribbon.innerHTML;          /* twice, so it loops without a seam */
 let drift=0,raf=0,shown=-1;
