@@ -13,6 +13,7 @@ from . import feather
 
 ACCENT = QColor("#2FD4B6")
 TICK = 15
+SPLIT = 0.9                 # seconds a clone takes to come out of Kris's feather
 
 def tint(alpha: float) -> QColor:
     return QColor(ACCENT.red(), ACCENT.green(), ACCENT.blue(), max(0, min(255, int(alpha * 255))))
@@ -27,6 +28,12 @@ def logical(rect) -> QRect:
             screen = candidate
     g, ratio = screen.geometry(), screen.devicePixelRatio()
     return QRect(int(g.x() + (x - g.x()) / ratio), int(g.y() + (y - g.y()) / ratio), int(w / ratio), int(h / ratio))
+
+def mix(first: str, second: str, k: float) -> str:
+    """The colour part of the way from one to another."""
+    a, b = QColor(first), QColor(second)
+    return QColor(int(a.red() + (b.red() - a.red()) * k), int(a.green() + (b.green() - a.green()) * k),
+                  int(a.blue() + (b.blue() - a.blue()) * k)).name()
 
 def ease(t: float) -> float:
     """Quick to leave, gentle to arrive."""
@@ -65,6 +72,27 @@ class Pointer(Ghost):
         self.mood, self.mood_since = "think", 0.0
         self.base, self.base_since = "think", 0.0   # what to return to after a click
         self.lean, self.trail = 0.0, []
+        self.split_at, self.after_split = 0.0, None     # a clone being born, and where it goes next
+
+    def split_from(self, origin: QPoint, to: QPoint):
+        """A clone is born: it peels away from Kris's feather in an arc, turning its own colour."""
+        self.stop_now()
+        self.appear(origin)
+        self.split_at, self.born, self.after_split = time.time(), 0.0, None     # the split is its entrance
+        start, end = QPointF(origin), QPointF(to)
+        self.path = (start, QPointF((start.x() + end.x()) / 2, min(start.y(), end.y()) - 90), end)
+        self.begun, self.duration = time.time(), SPLIT
+
+    def splitting(self) -> float:
+        """Seconds of the split still to play, 0 once it is over."""
+        return max(0.0, self.split_at + SPLIT - time.time()) if self.split_at else 0.0
+
+    def hide_soon(self):
+        """Go, but not in the middle of being born."""
+        if self.splitting():
+            self.leave(self.splitting())
+        else:
+            self.stop_now()
 
     def position(self) -> QPoint:
         return self.tip.toPoint()
@@ -86,6 +114,9 @@ class Pointer(Ghost):
     def glide(self, to: QPoint):
         """Travel along a shallow curve; longer trips take a little longer."""
         self.appear()
+        if self.splitting():
+            self.after_split = QPoint(to)               # finish coming out first
+            return
         start, end = QPointF(self.tip), QPointF(to)
         delta = end - start
         distance = math.hypot(delta.x(), delta.y())
@@ -133,7 +164,7 @@ class Pointer(Ghost):
     def stop_now(self):
         self.timer.stop()
         self.hide()
-        self.path = None
+        self.path, self.split_at, self.after_split = None, 0.0, None
 
     def _place(self):
         self.move(self.position() - self.TIP)
@@ -149,6 +180,9 @@ class Pointer(Ghost):
                 self.path = None
             self._place()
             self.moved.emit(self.position())
+        if self.after_split is not None and not self.splitting():
+            to, self.after_split = self.after_split, None
+            self.glide(to)
         if self.leaving and now > self.leaving + 0.35:
             self.stop_now()
         self.update()
@@ -158,6 +192,9 @@ class Pointer(Ghost):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         born = min(1.0, (now - self.born) / 0.3)
+        left = self.splitting()
+        out = 1.0 - left / SPLIT if left else 1.0               # how far out of Kris's feather a clone is
+        body = mix("#2FD4B6", self.colour, ease(out)) if left and self.colour else self.colour
         fade = born
         if self.leaving and now > self.leaving:
             fade *= max(0.0, 1 - (now - self.leaving) / 0.35)
@@ -169,7 +206,7 @@ class Pointer(Ghost):
         t = now - self.mood_since
 
         centre = tip + QPointF(12, 14)                            # a soft glow in the colour of the moment
-        colour = QColor(feather.TINTS.get(mood, self.colour or "#2FD4B6"))
+        colour = QColor(feather.TINTS.get(mood, body or "#2FD4B6"))
         swell = 1.0 + 0.07 * math.sin(now * 2.6) + (0.75 * self.level if self.level >= 0 else 0.0)
         radius = 34 * swell
         glow = QRadialGradient(centre, radius)
@@ -199,7 +236,9 @@ class Pointer(Ghost):
         for i, past in enumerate(self.trail[:-1]):
             offset = past - here
             if abs(offset.x()) + abs(offset.y()) > 4:
-                feather.mini(painter, tip + offset, -42, 0.1 + 0.022 * i, tint(0.1 + 0.08 * i))
+                shade = QColor(body) if left else tint(1.0)
+                shade.setAlphaF(min(1.0, (0.3 + 0.1 * i) if left else (0.1 + 0.08 * i)))
+                feather.mini(painter, tip + offset, -42, 0.1 + 0.022 * i, shade)
         if mood == "type":                                        # ink dots off the quill
             painter.setPen(Qt.PenStyle.NoPen)
             for i in range(4):
@@ -219,16 +258,32 @@ class Pointer(Ghost):
             painter.rotate(-70 * (1 - ease(born)))
             painter.scale(0.4 + 0.6 * ease(born), 0.4 + 0.6 * ease(born))
             painter.translate(-tip)
-        feather.draw(painter, tip, mood, t, max(0.0, self.level), self.lean, self.colour)
-        if self.name:
+        if left:                                                  # it spins out, swelling, and settles
+            size = 0.4 + 0.6 * ease(out) + 0.28 * math.sin(math.pi * out)
+            painter.save()
+            painter.translate(tip)
+            painter.rotate(-360 * (1 - ease(out)))
+            painter.scale(size, size)
+            painter.translate(-tip)
+        feather.draw(painter, tip, mood, t, max(0.0, self.level), self.lean, body)
+        if left:
+            painter.restore()
+        if self.name and out > 0.7:
             painter.setFont(QFont("Segoe UI", 8, QFont.Weight.Bold))
             width = painter.fontMetrics().horizontalAdvance(self.name) + 14
+            pop = min(1.0, (out - 0.7) / 0.3)                      # the name pops in once it is out
+            grow = pop + 0.25 * math.sin(math.pi * pop)
             chip = QRectF(tip.x() + 30, tip.y() + 52, width, 17)
+            painter.save()
+            painter.translate(chip.center())
+            painter.scale(grow, grow)
+            painter.translate(-chip.center())
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(QColor(self.colour or "#2FD4B6"))
             painter.drawRoundedRect(chip, 8.5, 8.5)
             painter.setPen(QColor("#06211C"))
             painter.drawText(chip, Qt.AlignmentFlag.AlignCenter, self.name)
+            painter.restore()
 
         if mood == "done" and t < 0.9:                            # a burst of small feathers
             for i in range(10):
@@ -236,6 +291,64 @@ class Pointer(Ghost):
                 far = 16 + 46 * ease(min(1.0, t / 0.8))
                 feather.mini(painter, centre + QPointF(math.cos(angle) * far, math.sin(angle) * far),
                              math.degrees(angle) - 90, 0.17, QColor(52, 211, 106, int(230 * max(0.0, 1 - t / 0.9))))
+
+class Split(Ghost):
+    """Where a clone comes out: a flash, rings in both colours and a swirl of little feathers."""
+    SIZE = 240
+
+    def __init__(self):
+        super().__init__()
+        self.resize(self.SIZE, self.SIZE)
+        self.begun, self.colour = 0.0, "#2FD4B6"
+
+    def burst(self, at: QPoint, colour: str):
+        self.begun, self.colour = time.time(), colour
+        self.move(at - QPoint(self.SIZE // 2, self.SIZE // 2))
+        self.show()
+        self.raise_()
+        self.timer.start()
+
+    def step(self):
+        if time.time() - self.begun > SPLIT:
+            self.timer.stop()
+            return self.hide()
+        self.update()
+
+    def paintEvent(self, event):
+        k = min(1.0, (time.time() - self.begun) / SPLIT)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        centre = QPointF(self.SIZE / 2, self.SIZE / 2)
+        flash = max(0.0, 1.0 - k * 2.6)
+        glow = QRadialGradient(centre, 46)
+        glow.setColorAt(0, QColor(235, 255, 250, int(230 * flash)))
+        glow.setColorAt(1, tint(0))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(glow)
+        painter.drawEllipse(centre, 46, 46)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        for delay, base in ((0.0, "#2FD4B6"), (0.2, self.colour)):          # Kris's ring, then the clone's
+            r = (k - delay) / (1 - delay)
+            if 0 <= r <= 1:
+                ring = QColor(base)
+                ring.setAlpha(int(230 * (1 - r)))
+                painter.setPen(QPen(ring, 3.2 * (1 - r) + 0.8))
+                painter.drawEllipse(centre, 10 + 92 * ease(r), 10 + 92 * ease(r))
+        for i in range(10):
+            angle = i * math.pi / 5 + 2.4 * ease(k)
+            far = 12 + 74 * ease(k)
+            colour = QColor(self.colour if i % 2 else "#2FD4B6")
+            colour.setAlpha(int(235 * (1 - k)))
+            feather.mini(painter, centre + QPointF(math.cos(angle) * far, math.sin(angle) * far),
+                         math.degrees(angle) + 90, 0.22 * (1 - 0.45 * k), colour)
+
+def landing_spot(origin: QPoint, number: int) -> QPoint:
+    """Where a new clone settles: right of Kris, then left, then above, and always on the screen."""
+    dx, dy = ((140, -40), (-160, -40), (10, -150))[(number - 1) % 3]
+    screen = QGuiApplication.screenAt(origin) or QGuiApplication.primaryScreen()
+    area = screen.availableGeometry()
+    return QPoint(max(area.left() + 20, min(origin.x() + dx, area.right() - 110)),
+                  max(area.top() + 20, min(origin.y() + dy, area.bottom() - 120)))
 
 def brackets(painter: QPainter, box: QRectF, arm: float):
     """The four corners of a box."""

@@ -668,7 +668,7 @@ class WhatChanged(unittest.TestCase):
         self.assertEqual(changes(Snapshot("x", []), secret), "")
 
 class FeatherMoods(unittest.TestCase):
-    MOODS = ("think", "read", "move", "type", "click", "keys", "open", "scroll", "files", "ask", "wait", "listen", "done", "fail", "point")
+    MOODS = ("think", "read", "move", "type", "click", "keys", "open", "scroll", "files", "ask", "wait", "listen", "done", "fail", "point", "split")
 
     def test_every_mood_moves_in_its_own_way_and_stays_sane(self):
         shapes = set()

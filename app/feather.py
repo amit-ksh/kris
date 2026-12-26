@@ -8,7 +8,7 @@ from PySide6.QtCore import QPointF, Qt
 from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen
 
 SCALE = 0.72
-ONE_SHOT = {"click": 0.45, "keys": 0.55}           # these play once, then the previous mood returns
+ONE_SHOT = {"click": 0.45, "keys": 0.55, "split": 0.9}     # these play once, then the previous mood returns
 TINTS = {"ask": "#FF9F0A", "fail": "#FF5A4F", "done": "#34D36A"}
 
 def pose(mood: str, t: float, level: float = 0.0, lean: float = 0.0) -> dict:
@@ -45,6 +45,9 @@ def pose(mood: str, t: float, level: float = 0.0, lean: float = 0.0) -> dict:
         p.update(scale=0.9, opacity=0.55 + 0.15 * math.sin(t * 1.8), angle=4 * math.sin(t * 1.2))
     elif mood == "listen":
         p.update(angle=3 * math.sin(t * 3), scale=1.04 + 0.22 * level, fan=min(1.0, 0.2 + level * 1.4))
+    elif mood == "split":                              # Kris shakes as a clone comes out of it
+        k = min(1.0, t / 0.9)
+        p.update(scale=1 + 0.32 * math.sin(math.pi * k), fan=math.sin(math.pi * k), angle=16 * math.sin(3 * math.pi * k) * (1 - k))
     elif mood == "done":
         k = min(1.0, t / 0.55)
         p.update(scale=1 + 0.38 * math.sin(math.pi * k), fan=k, angle=-10 * math.sin(math.pi * k))

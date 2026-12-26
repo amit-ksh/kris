@@ -7,6 +7,8 @@ board where you watch, stop and approve them. Extra tasks wait in a queue.
 import re
 import threading
 
+from PySide6.QtGui import QCursor
+
 from . import cursor, local
 from .agent import Agent
 from .platforms import base
@@ -27,7 +29,7 @@ class Job:
         self.name, self.colour = (f"Clone {number}", COLOURS[(number - 1) % len(COLOURS)]) if number else ("Kris", "#2FD4B6")
         self.status, self.step, self.summary = "working", "Starting…", ""
         self.card = None                    # an approval or question waiting for you
-        self.agent = self.platform = self.pointer = self.files = None
+        self.agent = self.platform = self.pointer = self.burst = self.files = None
         self.undo = False
 
     def view(self) -> dict:
@@ -134,7 +136,21 @@ class Crew:
         job.agent.approval_wait = LONG_WAIT if scheduled else WAIT
         if kris.pointer:
             job.pointer = cursor.Pointer(job.colour, job.name)
+            if kris.settings["work_mode"] != "background":
+                self._born(job)
         threading.Thread(target=self._run, args=(job,), daemon=True).start()
+
+    def _born(self, job: Job):
+        """The clone comes out of Kris's own feather, where you can see it happen."""
+        main = self.kris.pointer
+        if not main.isVisible():                        # show what it comes from, briefly
+            main.appear(QCursor.pos())
+            main.leave(cursor.SPLIT + 0.5)
+        origin = main.position()
+        main.feel("split")
+        job.burst = cursor.Split()
+        job.burst.burst(origin, job.colour)
+        job.pointer.split_from(origin, cursor.landing_spot(origin, job.id))
 
     def _run(self, job: Job):
         try:
@@ -182,7 +198,7 @@ class Crew:
         if kind in ("highlight", "reading") and event.get("rect"):
             mode = self.kris.settings["work_mode"]
             if mode == "background" or (mode == "auto" and not job.platform.visible(event["rect"])):
-                return pointer.stop_now()
+                return pointer.hide_soon()
             pointer.glide(cursor.logical(event["rect"]).center())
         elif not pointer.isVisible():
             return
