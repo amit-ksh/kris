@@ -273,6 +273,16 @@ class Windows(Platform):
     def thread(self):
         return auto.UIAutomationInitializerInThread()
 
+    @contextlib.contextmanager
+    def without_focus(self, window: int):
+        """While this lasts, showing the window cannot take the keyboard. Qt's own setting for that is not enough for a web view."""
+        style = user32.GetWindowLongW(window, -20)                  # GWL_EXSTYLE
+        user32.SetWindowLongW(window, -20, style | 0x08000000)      # WS_EX_NOACTIVATE
+        try:
+            yield
+        finally:
+            user32.SetWindowLongW(window, -20, style)               # a click on Kris may take it again
+
     def release_target(self):
         """Forget the window: a task nobody is watching must open what it needs, not use yours."""
         self.target, self.box = 0, (0, None)

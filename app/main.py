@@ -478,7 +478,8 @@ class Kris(QObject):
     def _reveal(self):
         """Put Kris on screen without taking the keyboard, so typing elsewhere carries on."""
         self.window.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
-        self.window.show()
+        with self.platform.without_focus(int(self.window.winId())):
+            self.window.show()
         self.window.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, False)
         self.window.raise_()
 

@@ -89,6 +89,11 @@ class Platform:
         import contextlib
         return contextlib.nullcontext()
 
+    def without_focus(self, window: int):
+        """Showing Kris's window inside this must not take the keyboard from the app you are in."""
+        import contextlib
+        return contextlib.nullcontext()
+
 def current() -> Platform:
     import sys
     if sys.platform == "win32":
