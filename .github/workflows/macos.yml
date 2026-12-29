@@ -1,0 +1,46 @@
+name: macos app
+# Builds dist/Kris-macos.dmg on GitHub's Mac, opens the app there, and keeps the file and a picture of the screen.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: ./build.sh
+      - name: Install it from the disk image and open it
+        run: |
+          hdiutil attach -nobrowse -mountpoint /tmp/kris-disk dist/Kris-macos.dmg
+          ls -la /tmp/kris-disk
+          cp -R /tmp/kris-disk/Kris.app /Applications/
+          hdiutil detach /tmp/kris-disk
+          codesign --verify --deep --strict /Applications/Kris.app
+          KRIS_HOME=$(mktemp -d) /Applications/Kris.app/Contents/MacOS/Kris > kris.log 2>&1 &
+          pid=$!
+          sleep 25
+          screencapture -x screen.png || true
+          cat kris.log
+          kill -0 $pid
+          echo "Still open after 25 seconds."
+          kill $pid
+      - name: Oldest macOS it can run on
+        run: |
+          find dist/Kris.app \( -name "*.so" -o -name "*.dylib" -o -perm +111 -type f \) -exec vtool -show-build {} \; 2>/dev/null \
+            | awk '$1 == "minos" {print $2}' | sort -V | uniq -c | tail -5
+          ls -la dist/Kris-macos.dmg
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Kris-macos
+          path: |
+            dist/Kris-macos.dmg
+            screen.png
+            kris.log

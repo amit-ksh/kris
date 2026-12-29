@@ -2,6 +2,7 @@
 
     python -m tests.live_packaged            # tests dist/Kris/Kris.exe
     python -m tests.live_packaged source     # tests `python -m app`
+    python -m tests.live_packaged path\\to\\Kris.exe   # tests an installed copy
 
 No key and no credit: demo mode only. A Kris window appears for a few seconds.
 """
@@ -21,7 +22,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 user32 = ctypes.windll.user32
 home = pathlib.Path(tempfile.mkdtemp(prefix="kris-packaged-"))
 (home / "settings.json").write_text(json.dumps({"speak": False}), encoding="utf-8")
-command = [sys.executable, "-m", "app"] if "source" in sys.argv[1:] else [str(ROOT / "dist/Kris/Kris.exe")]
+program = next((a for a in sys.argv[1:] if a.lower().endswith(".exe")), str(ROOT / "dist/Kris/Kris.exe"))
+command = [sys.executable, "-m", "app"] if "source" in sys.argv[1:] else [program]
 results = {}
 
 def check(name, ok, detail=""):

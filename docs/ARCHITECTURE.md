@@ -197,8 +197,10 @@ asks, allow Kris on private networks only.
 ## Release
 
 `build.bat`, then `python tools/package.py`: it drops Qt's developer tools, looks through every file and the code
-packed inside the program for your key, user folder, email and settings files, and only then zips it. The program
-is not code-signed.
+packed inside the program for your key, user folder, email and settings files, and only then makes the
+installer, `dist\Kris-setup.exe` (`tools/installer.iss`, Inno Setup). It installs for the current user without
+administrator rights. The Mac disk image is built by `.github/workflows/macos.yml` on GitHub's Mac, which also installs
+and opens it. Neither is signed with a paid certificate.
 
 ## Tools
 

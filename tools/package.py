@@ -1,20 +1,23 @@
-"""Zip the built app for a release, after checking that nothing private is inside it.
+"""Make the Windows installer for a release, after checking that nothing private is inside it.
 
     build.bat                                   # makes dist/Kris
-    .venv\\Scripts\\python tools/package.py       # checks it and makes dist/Kris-windows.zip
+    .venv\\Scripts\\python tools/package.py       # checks it and makes dist/Kris-setup.exe
+
+The installer is described in tools/installer.iss and needs Inno Setup 6 (https://jrsoftware.org/isinfo.php).
 
 It looks for your API key, your user folder path, your git email and any .env or settings file, both in
 the files as they are and inside the compressed code packed into the program.
 """
 import getpass
 import marshal
+import os
 import pathlib
+import shutil
 import subprocess
 import sys
-import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-BUILT, OUT = ROOT / "dist" / "Kris", ROOT / "dist" / "Kris-windows.zip"
+BUILT, OUT = ROOT / "dist" / "Kris", ROOT / "dist" / "Kris-setup.exe"
 FORBIDDEN_NAMES = (".env", "settings.json", "history.json", "usage.json", "phones.json", "key.pem", "routines.json", "schedules.json")
 
 
@@ -75,6 +78,11 @@ def check(folder: pathlib.Path, secrets: list) -> list:
     return problems
 
 
+def inno_setup() -> str:
+    usual = pathlib.Path(os.environ.get("ProgramFiles(x86)", "")) / "Inno Setup 6" / "ISCC.exe"
+    return str(usual) if usual.is_file() else shutil.which("iscc") or sys.exit("Install Inno Setup 6 first.")
+
+
 def main():
     if not (BUILT / "Kris.exe").is_file():
         sys.exit("Run build.bat first.")
@@ -83,10 +91,7 @@ def main():
     if problems:
         sys.exit("Not packaged:\n  " + "\n  ".join(sorted(set(problems))))
     OUT.unlink(missing_ok=True)
-    with zipfile.ZipFile(OUT, "w", zipfile.ZIP_DEFLATED) as package:
-        for path in sorted(BUILT.rglob("*")):
-            if path.is_file():
-                package.write(path, pathlib.Path("Kris") / path.relative_to(BUILT))
+    subprocess.run([inno_setup(), "/Qp", str(ROOT / "tools" / "installer.iss")], check=True)
     print(f"Checked {sum(p.is_file() for p in BUILT.rglob('*'))} files. Made {OUT} ({OUT.stat().st_size // 1048576} MB)")
 
 
