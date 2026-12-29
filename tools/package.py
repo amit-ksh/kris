@@ -86,6 +86,10 @@ def inno_setup() -> str:
 def main():
     if not (BUILT / "Kris.exe").is_file():
         sys.exit("Run build.bat first.")
+    changed = [p.relative_to(ROOT) for p in (ROOT / "app").rglob("*") if p.is_file() and "__pycache__" not in p.parts
+               and p.stat().st_mtime > (BUILT / "Kris.exe").stat().st_mtime]
+    if changed:                         # a build that failed leaves the old program behind
+        sys.exit(f"dist/Kris is older than the code ({changed[0]}). Run build.bat again and check that it worked.")
     print(f"Removed {trim(BUILT)} MB of developer tools.")
     problems = check(BUILT, private_strings())
     if problems:
