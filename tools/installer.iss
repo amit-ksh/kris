@@ -1,5 +1,5 @@
 ; Makes dist\Kris-setup.exe from dist\Kris. Run it through tools\package.py, which checks the app first.
-#define Version "0.2.3"
+#define Version "0.2.4"
 
 [Setup]
 AppId=KrisDesktopAssistant

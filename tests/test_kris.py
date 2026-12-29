@@ -583,6 +583,19 @@ class SharedComputer(unittest.TestCase):
         for said in ("no, use the other file", "newer files only", "alsore"):
             self.assertIsNone(crew.ANOTHER.match(said), said)
 
+    def test_showing_the_pill_leaves_the_keyboard_where_it_is(self):
+        import ctypes
+        from app.platforms import windows
+        window = ctypes.windll.user32.CreateWindowExW(0, "STATIC", "pill", 0, 0, 0, 10, 10, None, None, None, None)
+        style = lambda: ctypes.windll.user32.GetWindowLongW(window, -20) & 0x08000000       # WS_EX_NOACTIVATE
+        try:
+            with windows.Windows().without_focus(window):
+                self.assertTrue(style())
+            self.assertFalse(style())                               # a click on Kris may take it again
+        finally:
+            ctypes.windll.user32.DestroyWindow(window)
+
+
 class PhoneRemote(unittest.TestCase):
     """The real server over real TLS, on this computer only."""
     @classmethod
