@@ -15,9 +15,11 @@
 
 <nav>
   <a class="logo" href="#top"><img src="mark.svg" alt="" width="22" height="22">Kris</a>
+  <a href="#demo">Demo</a>
   <a href="#work">How it works</a>
   <a href="#can">What it does</a>
   <a href="#phone">Phone</a>
+  <a href="#sarvam">Sarvam AI</a>
   <a href="#get">Download</a>
   <button id="mode" type="button" aria-label="Switch between dark and light"><i></i></button>
 </nav>
@@ -28,10 +30,20 @@
   <h1><span class="line"><span>Say it once.</span></span><span class="line"><span><em>Consider it done.</em></span></span></h1>
   <p class="lede rise">Speak or type a task in Hindi, English or both. Kris does it on your own computer, where you can see every step, and asks before anything you could regret.</p>
   <div class="actions rise">
-    <a class="button solid" href="https://github.com/amit-ksh/kris/releases/latest/download/Kris-windows.zip">Download for Windows</a>
-    <a class="button" href="#get">Android preview</a>
+    <a class="button solid" href="https://github.com/amit-ksh/kris/releases/latest/download/Kris-setup.exe">Download for Windows</a>
+    <a class="button" href="#get">Mac and Android</a>
   </div>
   <p class="scrollcue rise">Scroll<i></i></p>
+</section>
+
+<section class="film" id="demo">
+  <h2 class="reveal">See it <em>work.</em></h2>
+  <figure class="reveal">
+    <video controls playsinline preload="metadata" poster="demo-poster.jpg" width="1920" height="1080" aria-label="Screen recording: Kris sorts seven files into folders after a spoken Hindi request">
+      <source src="../docs/demo.mp4" type="video/mp4">
+    </video>
+    <figcaption>A real run on Windows, 15 seconds, with sound. Shown at 1.3x; the voice giving the command is synthesised.</figcaption>
+  </figure>
 </section>
 
 <section class="story" id="work">
@@ -245,6 +257,19 @@
   <div><span>Downloads saaf karo</span><span>Translate this to Tamil</span><span>रिपोर्ट का सार बताओ</span><span>Fill this form, don’t submit</span><span>Calculator kholo</span><span>Draw Lord Ganesha</span><span>Sing me a song</span><span>Remind me in 20 minutes</span></div>
 </div>
 
+<section class="sarvam" id="sarvam">
+  <p class="eyebrow reveal">Under the hood</p>
+  <h2 class="reveal">Built on <em>Sarvam AI.</em></h2>
+  <dl>
+    <div class="reveal"><dt>Saaras v4<small>Speech to text</small></dt><dd>Hears your tasks, your dictation and your side of a conversation, in Hindi, Tamil, Bengali, Telugu, Punjabi and more, mixed with English or not.</dd></div>
+    <div class="reveal"><dt>Sarvam 105B Conversations<small>Chat with tool calling</small></dt><dd>Works out the steps and picks each action: click, type, open an app, move a file. It also answers questions, summarises text and writes the songs.</dd></div>
+    <div class="reveal"><dt>Bulbul v3<small>Text to speech</small></dt><dd>Reads the answers aloud in your language. For a song, Kris moves that voice onto a melody.</dd></div>
+    <div class="reveal"><dt>Document AI<small>Document reading</small></dt><dd>Gets the text out of PDFs, photos and Word files, so Kris can answer questions about them or fill a form from them.</dd></div>
+    <div class="reveal"><dt>Mayura v1<small>Translation</small></dt><dd>Translates the text you select into 11 languages.</dd></div>
+    <div class="reveal"><dt>Gemma 4 and GLM 5.3 Flash<small>Other models on Sarvam’s API</small></dt><dd>Gemma 4 looks at a screenshot when a window’s text is not enough. GLM 5.3 Flash draws the pictures.</dd></div>
+  </dl>
+</section>
+
 <section class="quiet">
   <h2 class="reveal">It asks.<br>It stops.<br><em>It leaves your secrets alone.</em></h2>
   <div class="three">
@@ -260,9 +285,16 @@
     <article class="reveal">
       <p class="eyebrow">Windows 10 and 11</p>
       <h3>Kris</h3>
-      <p>Unzip and run. No Python needed. 213 MB.</p>
-      <a class="button solid" href="https://github.com/amit-ksh/kris/releases/latest/download/Kris-windows.zip">Download .zip</a>
+      <p>Run the installer. No Python and no administrator rights needed. 149 MB.</p>
+      <a class="button solid" href="https://github.com/amit-ksh/kris/releases/latest/download/Kris-setup.exe">Download .exe</a>
       <small>Not code-signed, so Windows may warn you. Choose More info, then Run anyway, only for a copy from our releases page.</small>
+    </article>
+    <article class="reveal">
+      <p class="eyebrow">macOS 14 and newer · early preview</p>
+      <h3>Kris</h3>
+      <p>Open the disk image and drag Kris into Applications. For Macs with Apple silicon.</p>
+      <a class="button" href="https://github.com/amit-ksh/kris/releases/latest/download/Kris-macos.dmg">Download .dmg</a>
+      <small>Built on GitHub’s servers; nobody has used it on their own Mac yet. Not notarised by Apple, so macOS stops it the first time: open System Settings, Privacy &amp; Security, then choose Open Anyway, only for a copy from our releases page.</small>
     </article>
     <article class="reveal">
       <p class="eyebrow">Android 8 and newer · early preview</p>
@@ -272,7 +304,7 @@
       <small>Built and tested on a computer, not yet on a phone. Signed with a debug key. It reads the screen only while you have asked for help.</small>
     </article>
   </div>
-  <p class="need reveal">You need your own Sarvam API key, or your own OpenAI-compatible agent on Windows. macOS runs from source and has not been tried on a Mac.</p>
+  <p class="need reveal">You need your own Sarvam API key, or your own OpenAI-compatible agent on Windows or Mac. On a Mac, also allow Accessibility, Screen Recording and Microphone when asked.</p>
 </section>
 </main>
 

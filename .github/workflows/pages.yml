@@ -2,7 +2,7 @@ name: pages
 on:
   push:
     branches: [main]
-    paths: ["design/**", "docs/architecture.html", ".github/workflows/pages.yml"]
+    paths: ["design/**", "docs/architecture.html", "docs/demo.mp4", ".github/workflows/pages.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -25,7 +25,7 @@ jobs:
           mkdir -p _site/docs
           cp -r design/. _site/
           cp -r design _site/design
-          cp docs/architecture.html _site/docs/
+          cp docs/architecture.html docs/demo.mp4 _site/docs/
           sed -i 's#\.\./docs/#docs/#g' _site/*.html
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5

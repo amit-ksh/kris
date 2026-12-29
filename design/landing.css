@@ -42,6 +42,12 @@ a.button:hover{transform:translateY(-2px);border-color:var(--ink)}
 .scrollcue i{width:1px;height:30px;background:linear-gradient(var(--mut),transparent);animation:drip 2s var(--ease) infinite}
 @keyframes drip{0%{transform:scaleY(0);transform-origin:top}55%{transform:scaleY(1);transform-origin:top}56%{transform-origin:bottom}100%{transform:scaleY(0);transform-origin:bottom}}
 
+/* ----- the recording ----- */
+.film{padding:12vh 0 14vh;text-align:center}
+.film h2{margin-bottom:6vh}
+.film video{display:block;width:100%;height:auto;aspect-ratio:16/9;border:1px solid var(--line);border-radius:22px;background:#0b1211}
+.film figcaption{position:static;margin-top:16px;font-size:13px}
+
 /* ----- the scroll story ----- */
 .story{height:420vh}
 .stage{position:sticky;top:0;height:100svh;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:60px;align-items:center}
@@ -206,13 +212,22 @@ figcaption{position:absolute;right:18px;bottom:12px;font-size:11px;color:var(--m
 .ribbon span{padding:0 34px}
 .ribbon span+span{border-left:1px solid var(--line)}
 
+/* ----- the Sarvam models behind it ----- */
+.sarvam{padding:20vh 0 2vh}
+.sarvam h2{margin:16px 0 7vh}
+.sarvam dl>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:72px;align-items:baseline;padding:24px 0;border-top:1px solid var(--line)}
+.sarvam dl>div:last-child{border-bottom:1px solid var(--line)}
+.sarvam dt{font:400 32px/1.15 var(--fd)}
+.sarvam dt small{display:block;margin-top:6px;font:400 13px var(--fb);color:var(--mut)}
+.sarvam dd{color:var(--mut)}
+
 .quiet{padding:22vh 0 16vh;text-align:center}
 .three{display:grid;grid-template-columns:repeat(3,1fr);gap:30px;margin-top:9vh}
 .three p{color:var(--mut);border-top:1px solid var(--line);padding-top:18px}
 .three b{display:block;color:var(--ink);font:400 30px var(--fd)}
 
 .get{padding:8vh 0 16vh;text-align:center}
-.cards{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:7vh;text-align:left}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:7vh;text-align:left}
 .cards article{display:flex;flex-direction:column;align-items:flex-start;gap:14px;padding:34px;border:1px solid var(--line);border-radius:26px;background:var(--card);backdrop-filter:blur(16px)}
 .cards h3{font-size:46px}
 .cards article>p:not(.eyebrow){color:var(--mut);flex:1}
@@ -240,6 +255,7 @@ footer a:hover{color:var(--ink)}
   .feature.flip .words{order:0}
   .art{height:430px;padding:20px}
   .remote{grid-template-columns:1fr;gap:44px}
+  .sarvam dl>div{grid-template-columns:minmax(0,1fr);gap:10px}
   .three,.cards{grid-template-columns:1fr}
 }
 @media (prefers-reduced-motion:reduce){

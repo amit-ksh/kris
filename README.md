@@ -6,10 +6,14 @@ Built with Sarvam AI for the Sarvam Year-End Hackathon, track: Stop Procrastinat
 
 **Website:** https://amit-ksh.github.io/kris/  ·  **Demo:** [15-second video](docs/demo.mp4)
 
-## Download (Windows)
+## Download
 
-Get `Kris-windows.zip` from the [Releases page](https://github.com/amit-ksh/kris/releases), unzip it and run `Kris\Kris.exe`. No Python needed.
-**The program is not code-signed**, so Windows may show a "Windows protected your PC" warning: choose More info, then Run anyway, only if you got it from that page.
+**Windows 10 and 11:** get [`Kris-setup.exe`](https://github.com/amit-ksh/kris/releases/latest/download/Kris-setup.exe) and run it. No Python and no administrator rights needed.
+**The program is not code-signed**, so Windows may show a "Windows protected your PC" warning: choose More info, then Run anyway, only if you got it from the [Releases page](https://github.com/amit-ksh/kris/releases).
+Uninstall it from Windows Settings, Apps. That keeps your settings and history in `%APPDATA%\Kris`; sign out in Kris first to remove your saved key.
+
+**macOS 14 and newer, Apple silicon (early preview):** get [`Kris-macos.dmg`](https://github.com/amit-ksh/kris/releases/latest/download/Kris-macos.dmg), open it and drag Kris into Applications.
+It is not notarised by Apple, so macOS stops it the first time: open System Settings, Privacy & Security, and choose Open Anyway, only if you got it from the Releases page. Then allow Accessibility, Screen Recording and Microphone. **Nobody has used it on their own Mac yet.**
 
 ## Start from source (Windows)
 
@@ -17,9 +21,9 @@ Get `Kris-windows.zip` from the [Releases page](https://github.com/amit-ksh/kris
 2. Run `setup.bat` once, then `run.bat`.
 3. Choose how to sign in: your Sarvam key, `SARVAM_API_KEY` from `.env`, your own agent, or the demo.
 
-To build `dist\Kris\Kris.exe`, run `build.bat`.
+To build `dist\Kris\Kris.exe`, run `build.bat`; then `python tools\package.py` makes the installer (needs Inno Setup 6).
 
-On macOS use `./setup.sh` and `./run.sh` (`./build.sh` makes `dist/Kris.app`), then allow Accessibility, Screen Recording and Microphone. **The macOS version has not been tested.**
+On macOS use `./setup.sh` and `./run.sh` (`./build.sh` makes `dist/Kris.app` and `dist/Kris-macos.dmg`), then allow Accessibility, Screen Recording and Microphone. **The macOS version has not been tried on a real Mac.**
 
 ## Use
 
@@ -83,7 +87,7 @@ To do a task, Kris sends the text of the window you are working with, file names
 |---|---|
 | `app/` | The application |
 | `android/` | The Android app |
-| `tools/package.py` | Checks the built app and zips it for a release |
+| `tools/package.py` | Checks the built app and makes the Windows installer (`tools/installer.iss`) |
 | `tests/` | Offline tests and the live end-to-end test |
 | `design/` | Vrindavan design system; `design/index.html` is the landing page |
 | `docs/` | Architecture (text and visual) |

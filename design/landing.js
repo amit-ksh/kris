@@ -45,8 +45,10 @@ function play(p){
   else point(p<.84?folders.children[1]:$("done").querySelector("u"),.55,.5);
 }
 
-/* the feathers step back while the long list crosses the middle of the screen */
-new IntersectionObserver(([e])=>$("feathers").classList.toggle("hush",e.isIntersecting),{rootMargin:"-45% 0px -45% 0px"}).observe($("can"));
+/* the feathers step back while a long list crosses the middle of the screen */
+const reading=new Set(),hush=new IntersectionObserver(list=>{list.forEach(e=>reading[e.isIntersecting?"add":"delete"](e.target));
+  $("feathers").classList.toggle("hush",reading.size>0)},{rootMargin:"-45% 0px -45% 0px"});
+["can","sarvam"].forEach(id=>hush.observe($(id)));
 
 const ribbon=document.querySelector(".ribbon div");
 ribbon.innerHTML+=ribbon.innerHTML;          /* twice, so it loops without a seam */
