@@ -183,6 +183,12 @@ class AgentLoop(unittest.TestCase):
         status, summary, _, _ = run(Script(call("get_screen"), call("click", element_id=1), call("finish", summary="ok")), platform, answer=True)
         self.assertEqual((status, summary, platform.actions), ("done", "ok", [("click", "Send")]))
 
+    def test_a_last_step_written_out_is_shown_without_its_markup(self):
+        for written, shown in (("<function=finish>\nThe bill is Rs 1,740.\n</function>", "The bill is Rs 1,740."),
+                               ("<function=finish>\n<parameter=summary>\nDone it.\n</parameter>\n</function>", "Done it."),
+                               ("Use a < b, or <b>bold</b>.", "Use a < b, or <b>bold</b>.")):
+            self.assertEqual(run(Script({"content": written}))[:2], ("done", shown))
+
     def test_password_never_typed_even_if_asked(self):
         platform = FakePlatform(elements=[Element(1, "textbox", "Password", password=True)])
         run(Script(call("get_screen"), call("type_text", element_id=1, text="hunter2")), platform, answer=True)

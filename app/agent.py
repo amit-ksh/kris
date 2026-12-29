@@ -64,6 +64,10 @@ def changes(before, after) -> str:
     was = f" (before: {', '.join(f'“{t}”' for t in gone)})" if gone else ""
     return f" It now shows {', '.join(f'“{t}”' for t in appeared)}{was}."
 
+def words_only(text: str) -> str:
+    """The model sometimes writes its last step out, as in "<function=finish>It is done.</function>", instead of calling it."""
+    return re.sub(r"</?(?:function|parameter|tool_call)\b[^<>]*>", "", text).strip()
+
 class Stopped(Exception):
     pass
 
@@ -378,7 +382,7 @@ class Agent:
                         continue
                     calls = message.get("tool_calls") or []
                     if not calls:
-                        status, summary = "done", (message.get("content") or "").strip() or "Done."
+                        status, summary = "done", words_only(message.get("content") or "") or "Done."
                         break
                     call = calls[0]
                     tool = call["function"]["name"]
