@@ -983,7 +983,7 @@ class Kris(QObject):
         self.offered = item
         self._compact(False)
         self.event.emit(json.dumps({"type": "schedule_offer", "task": item["task"], "kind": item["kind"],
-                                    "when": describe_schedule(item), "typed": item.get("typed", "")}))
+                                    "when": describe_schedule(item) + (" (you gave no exact time)" if item.get("guessed") else ""), "typed": item.get("typed", "")}))
 
     def do_schedule(self, data):
         """"Every Friday at 6pm" for a task or routine that already exists."""
@@ -991,13 +991,14 @@ class Kris(QObject):
         item = parse_schedule(f"{str(data.get('when', '')).strip()} do it")
         if not task or not item:
             return {"ok": False}
+        item.pop("guessed", None)
         self.routines.add({**item, "task": task, "kind": "task"})
         return {"ok": True, **self.routines.listing()}
 
     def do_confirm_schedule(self, data):
         item, self.offered = self.offered, None
         if item:
-            self.routines.add({k: v for k, v in item.items() if k != "typed"})
+            self.routines.add({k: v for k, v in item.items() if k not in ("typed", "guessed")})
         return {"ok": bool(item)}
 
     def do_switch_schedule(self, data):

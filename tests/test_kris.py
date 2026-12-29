@@ -15,6 +15,7 @@ from app import crew, demo, documents, feather, local, remote, routines, safety,
 from app.hotkeys import Chord
 from app import providers
 from app.agent import Agent, changes
+from app.agent import made_up as agent_made_up
 from app.config import Settings
 from app.platforms.base import Element, Platform, PlatformError, Snapshot, tidy
 from app.platforms.files import FileError, Files
@@ -234,6 +235,59 @@ class AgentLoop(unittest.TestCase):
         self.assertEqual(status, "done", summary)
         self.assertTrue((files.roots["downloads"] / "Images" / "diwali.jpg").exists())
         self.assertTrue(any(e["type"] == "undo_available" for e in events))
+
+class FillingForms(unittest.TestCase):
+    """The model skips a box now and then, and makes up a phone number when it has none."""
+    class Form(FakePlatform):
+        def __init__(self, note, *boxes):
+            super().__init__("Library Form", [Element(1, "text", note)] + [Element(i, "textbox", name) for i, name in enumerate(boxes, 2)] + [Element(9, "button", "Save")])
+
+        def type_text(self, element, text):
+            super().type_text(element, text)
+            element.value = text
+
+    class Asked(Script):
+        def __init__(self, answer, *replies):
+            super().__init__(*replies)
+            self.answer = answer
+
+        def ask(self, question, text):
+            self.question, self.text = question, text
+            return self.answer
+
+    def test_an_empty_box_is_looked_at_again_before_saving(self):
+        form = self.Form("Vikram Rao, likes cricket", "Full name", "Hobby")
+        script = self.Asked("Hobby: cricket\nPhone: none", call("get_screen"), call("type_text", element_id=2, text="Vikram Rao"), call("click", element_id=9),
+                            call("type_text", element_id=3, text="cricket"), call("click", element_id=9))
+        run(script, form)
+        self.assertEqual(form.actions, [("type", "Full name", "Vikram Rao"), ("type", "Hobby", "cricket"), ("click", "Save")])
+        self.assertIn("“Hobby”", script.question)
+        self.assertIn("likes cricket", script.text)
+        self.assertIn("Hobby: cricket", script.seen[3][-1]["content"])
+
+    def test_a_box_with_nothing_to_go_in_it_stays_empty(self):
+        for answer in ("Phone: none", "Phone: 9876543210", "Phone: Vikram Rao", "I am not sure."):      # made up, or already in another box
+            form = self.Form("Vikram Rao", "Full name", "Search", "Phone")
+            script = self.Asked(answer, call("get_screen"), call("type_text", element_id=2, text="Vikram Rao"), call("click", element_id=9))
+            run(script, form)
+            self.assertEqual(form.actions, [("type", "Full name", "Vikram Rao"), ("click", "Save")], answer)
+            self.assertIn("Nothing was given for “Phone”", script.seen[3][-1]["content"])
+
+    def test_a_made_up_number_is_not_typed_without_your_ok(self):
+        typing = call("type_text", element_id=2, text="9876543210")
+        for answer, expected in ((None, []), (True, [("type", "Phone", "9876543210")])):
+            form = self.Form("Vikram Rao", "Phone")
+            events = run(Script(call("get_screen"), typing, typing), form, answer=answer)[3]
+            self.assertEqual(form.actions, expected)
+            self.assertEqual(len([e for e in events if e["type"] == "approval"]), 1)
+
+    def test_what_was_said_or_shown_is_not_made_up(self):
+        for text, known in (("9876543210", "phone 98765 43210"), ("+91 98765 43210", "9876543210"), ("९८७६५४३२१०", "9876543210"), ("04/03/1990", "born on 4 March 1990"),
+                            ("asha@example.com", "mail Asha@Example.com"), ("likes 3 cats", ""), ("1,50,000", "")):
+            self.assertEqual(agent_made_up(text, known), "", text)
+        for text, known in (("9876543210", "Vikram Rao, 31"), ("04/03/1990", "born in March"), ("asha@example.com", "Asha Sen")):
+            self.assertTrue(agent_made_up(text, known), text)
+
 
 class Guiding(unittest.TestCase):
     def make(self, script, platform=None):
@@ -508,8 +562,29 @@ class Schedules(unittest.TestCase):
                 ("back up my notes tomorrow at 8", ("task", "back up my notes", "Once, Sat 26 Dec at 08:00"))):
             self.assertEqual(self.parsed(phrase), expected, phrase)
 
+    def test_a_time_said_in_words_is_understood(self):
+        for phrase, expected in (
+                ("Every Friday at six p.m., sort my downloads by type.", ("task", "sort my downloads by type", "Every Friday at 18:00")),
+                ("sort my downloads at six p.m. every Friday", ("task", "sort my downloads", "Every Friday at 18:00")),
+                ("every Friday sort my downloads at 6pm", ("task", "sort my downloads", "Every Friday at 18:00")),
+                ("every Friday at half past six in the evening sort files", ("task", "sort files", "Every Friday at 18:30")),
+                ("every morning at quarter to seven open my planner", ("task", "open my planner", "Every day at 06:45")),
+                ("every day at noon back up my notes", ("task", "back up my notes", "Every day at 12:00")),
+                ("हर शुक्रवार को शाम साढ़े छह बजे डाउनलोड्स साफ़ करो।", ("task", "डाउनलोड्स साफ़ करो", "Every Friday at 18:30")),
+                ("हर दिन दोपहर डेढ़ बजे प्लानर खोलो", ("task", "प्लानर खोलो", "Every day at 13:30")),
+                ("har shukravar shaam 6 baje Downloads saaf karo", ("task", "Downloads saaf karo", "Every Friday at 18:00")),
+                ("remind me to call mom at eight tonight", ("reminder", "call mom", "Once, Fri 25 Dec at 20:00"))):
+            self.assertEqual(self.parsed(phrase), expected, phrase)
+
+    def test_a_number_that_is_not_a_time_stays_in_the_task(self):
+        for phrase, task in (("every day write 5 pages", "write 5 pages"), ("every friday look at two files", "look at two files"),
+                             ("every friday email the team about the meeting at 6pm", "email the team about the meeting at 6pm")):
+            item = routines.parse(phrase, self.NOW)
+            self.assertEqual((item["task"], item["hour"], item.get("guessed")), (task, 10, True), phrase)      # and the offer says so
+        self.assertNotIn("guessed", routines.parse("every friday at ten sort files", self.NOW))
+
     def test_ordinary_tasks_are_not_taken_for_schedules(self):
-        for phrase in ("open calculator", "write 'gym every day' in my notes and save", "find the daily report",
+        for phrase in ("open calculator", "kal 5 baje wali file kholo", "रोज़ की फ़ाइल खोलो", "at six open calculator", "write 'gym every day' in my notes and save", "find the daily report",
                        "email the team about the meeting at 6pm", "remind me", "every friday"):
             self.assertIsNone(routines.parse(phrase, self.NOW), phrase)
 
@@ -857,6 +932,25 @@ class GuideMode(unittest.TestCase):
         status, summary, steps = agent.run("show me how")
         self.assertEqual((status, acted, [s["state"] for s in steps]), ("done", [], ["done", "done"]))
         self.assertEqual([e["text"] for e in events if e["type"] == "guide"], ["Open calculator", "Press ctrl+s"])
+
+    def test_you_are_told_what_you_did_and_not_sent_to_the_same_button_twice(self):
+        class Watched(FakePlatform):
+            def user_did(self, tool, args, element):
+                self.elements = self.elements + [Element(3, "text", "Text size: Large")]
+                return True
+
+            def follow_user(self, tool, args):
+                pass
+
+        script = Script(call("get_screen"), call("click", element_id=1), call("click", element_id=1), call("finish", summary="You chose Large."))
+        events = []
+        agent = Agent(script, Watched("Settings", [Element(1, "button", "Large")]), None, Settings(tmp() / "s.json"), events.append, guide=True)
+        self.assertEqual(agent.run("show me how")[:2], ("done", "You chose Large."))
+        self.assertEqual(len([e for e in events if e["type"] == "guide"]), 1)
+        self.assertIn("It now shows “Text size: Large”", script.seen[2][-1]["content"])
+        self.assertIn("exactly this", script.seen[3][-1]["content"])
+        self.assertIn("you only pointed", script.seen[0][0]["content"])
+        self.assertNotIn("you only pointed", voice.reply_rule("open notepad"))
 
 class ProvidersAndLimits(unittest.TestCase):
     def test_custom_url_rules(self):

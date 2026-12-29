@@ -120,7 +120,7 @@ HINGLISH = re.compile(r"\b(hai|hain|hoon|gaya|gayi|kar|karo|kardo|karna|diya|nah
 NAMES = {"hi-IN": "Hindi", "bn-IN": "Bengali", "pa-IN": "Punjabi", "gu-IN": "Gujarati", "od-IN": "Odia",
          "ta-IN": "Tamil", "te-IN": "Telugu", "kn-IN": "Kannada", "ml-IN": "Malayalam"}
 
-def reply_rule(text: str) -> str:
+def reply_rule(text: str, guide: bool = False) -> str:
     """Tell the model which language to answer in, going by what the user just wrote or said."""
     for block, code in SCRIPTS:
         if re.search(f"[{block}]", text):
@@ -132,9 +132,10 @@ def reply_rule(text: str) -> str:
         else:
             rule = ("Answer in the same language and script as the user's words. If they wrote English, "
                     "answer in plain English with no Hindi words.")
-    return ("\nLanguage: " + rule + " This is for your summaries and questions. In them, speak as yourself in the first person, as in "
-            "\"I opened it\", \"maine kar diya\" or \"मैंने कर दिया\": never call yourself Kris or the assistant. Text you "
-            "type into apps follows what the task asks for.")
+    who = ("tell the user what they did, as in \"You opened it\", \"aapne kar diya\" or \"आपने कर दिया\": you only pointed, so never say that you did it"
+           if guide else "speak as yourself in the first person, as in \"I opened it\", \"maine kar diya\" or \"मैंने कर दिया\"")
+    return ("\nLanguage: " + rule + " This is for your summaries and questions. In them, " + who + ", and never call yourself Kris or the assistant. "
+            "Text you type into apps follows what the task asks for.")
 
 def language_of(text: str) -> str:
     for block, code in SCRIPTS:

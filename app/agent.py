@@ -5,6 +5,7 @@ import re
 import sys
 import threading
 import time
+import unicodedata
 
 from . import draw, safety
 from .platforms.base import PlatformError, plain
@@ -24,15 +25,20 @@ Rules:
 - For files, use list_files, move_files and delete_files instead of clicking in a file manager.
 - Do not repeat an action that already worked. Verify the result, then call finish.
 - If the user declines an action, do not try to do it another way.
+- In a form, go through every box. The details may be worded differently from the box: “she works as a nurse” means the box Job gets “nurse”. Type only what the task or the screen gives you. Never make up a detail, such as a phone number: leave that box empty and say so in the summary.
 - A summary is one or two short plain sentences: no lists and no markdown."""
 
 GUIDE_NOTE = ("\nGuide mode: the user does every action themselves. Each action tool you call is shown to them as an "
-              "instruction. Give one at a time and call finish when their goal is reached.")
+              "instruction. Give one at a time. As soon as the screen shows that their goal is reached, call finish: add no saving, closing or undoing.")
 DOUBLE_CLICKABLE = ("listitem", "treeitem", "row", "text", "link")
 EXTRA = ((PLAY, re.compile(r"youtube|\bvideo|\bsong|\bmusic|gaana|bhajan|\bplay\b|chalao|गाना|वीडियो", re.I)),
          (CONTROL, re.compile(r"volume|mute|pause|resume|next (song|video)|minimi[sz]e|maximi[sz]e|desktop|screen ?shot|awaaz|आवाज़?", re.I)),
          (OPEN_FILE, re.compile(r"\.(pdf|docx?|xlsx?|pptx?|txt|png|jpe?g|mp[34]|mkv|wav)\b|\bopen\b.*\b(file|photo|picture|document|resume|bill)\b", re.I)))
 ACTS = ("open_app", "open_website", "draw", "play_video", "control", "open_file", "click", "type_text", "press_keys", "scroll", "move_files", "delete_files")
+SAVES = re.compile(r"\b(save|submit|send|register|sign ?up|apply|continue|next|done|finish|confirm)\b|सेव|सहेज|जमा|भेज|সেভ|জমা|சேமி|సేవ్|ಉಳಿಸ|સેવ|ਸੇਵ", re.I)
+SEARCHES = re.compile(r"\b(search|find|filter|address)\b|खोज", re.I)
+LONG_NUMBER = re.compile(r"\d(?:[\s\-./()]*\d){4,}")
+EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]*\w")
 WEB = re.compile(r"excalidraw|https?://|\b[\w-]+\.(com|in|org|net|io|ai|app|dev)\b|\bwebsite\b|\bbrowser\b", re.I)
 
 def clicking(args) -> str:
@@ -64,9 +70,30 @@ def changes(before, after) -> str:
     was = f" (before: {', '.join(f'“{t}”' for t in gone)})" if gone else ""
     return f" It now shows {', '.join(f'“{t}”' for t in appeared)}{was}."
 
+def one_script(text: str) -> str:
+    return "".join(str(unicodedata.decimal(c)) if c.isdecimal() else c for c in text)      # ९८ is 98
+
+def made_up(text: str, known: str, shortest: int = 5) -> str:
+    """A long number or an email address that is nowhere in what the user said or the screen showed."""
+    text, known = one_script(text), one_script(known).casefold()
+    numbers = re.sub(r"(?<=\d)[\s\-./(),]+(?=\d)", "", known)      # "98765 43210" is 9876543210
+    for found in LONG_NUMBER.finditer(text):
+        parts = re.findall(r"\d+", found[0])
+        number = "".join(parts)
+        if len(number) < shortest or number in numbers or len(number) > 10 and number[-10:] in numbers:
+            continue
+        if 1 < len(parts) <= 3 and all(len(p) <= 4 for p in parts) and any(len(p) == 4 and p in numbers for p in parts):
+            continue                                                # a date written another way, with a year that was given
+        return found[0]
+    return next((found[0] for found in EMAIL.finditer(text) if found[0].casefold() not in known), "")
+
 def words_only(text: str) -> str:
     """The model sometimes writes its last step out, as in "<function=finish>It is done.</function>", instead of calling it."""
     return re.sub(r"</?(?:function|parameter|tool_call)\b[^<>]*>", "", text).strip()
+
+FIND = ("The text is what a person wants written in a form. These boxes of the form are still empty: {}. For each box, give the value the text has for it, "
+        "even if the text says it in other words, copied from the text and as short as it can be. If the text has nothing for a box, write none. "
+        "Answer with one line per box and nothing else, like this:\nJob: nurse\nPhone: none")
 
 class Stopped(Exception):
     pass
@@ -110,6 +137,10 @@ class Agent:
         self.approval_wait = 60                   # longer for a scheduled task, which waits for you
         self.reader = None                        # reads a document file, if reading is available
         self.from_document = False                # once one is read, typing is shown to the user first
+        self.typed: dict[str, set] = {}           # window: the boxes filled there in this task
+        self.reminded: set[str] = set()           # windows whose empty boxes have been pointed out
+        self.blank: list[str] = []                # boxes nobody gave a value for, to mention at the end
+        self.doubted: set[str] = set()            # typed only with your OK: found in neither your words nor the screen
 
     # ----- talking to the user -----
     def stop(self):
@@ -241,9 +272,11 @@ class Agent:
             return "The user did not do this step.", "refused"
         self.stopping.wait(0.7)                 # let the app react
         self.platform.follow_user(tool, args)
+        did_it = f"The user did this step: {instruction(tool, args, element)}."
         if tool in ("move_files", "delete_files"):
-            return "The user did this step.", "done"
-        return "The user did this step. Screen now:\n" + self._screen_text(), "done"
+            return did_it, "done"
+        before, screen = self.screen, self._screen_text()
+        return f"{did_it}{changes(before, self.screen)} Screen now:\n{screen}", "done"
 
     def _run_tool(self, tool, args, element):
         p, f = self.platform, self.files
@@ -351,17 +384,20 @@ class Agent:
     def run(self, task: str, earlier: str = ""):
         """Returns (status, summary, steps). `earlier` is what was done just before, so "the same" makes sense."""
         opening = f"<earlier>\n{plain(earlier)}\n</earlier>\n\n{task}" if earlier else task
-        messages = [{"role": "system", "content": PROMPT + (GUIDE_NOTE if self.guide else "") + system_note() + reply_rule(task)}, {"role": "user", "content": opening}]
+        messages = [{"role": "system", "content": PROMPT + (GUIDE_NOTE if self.guide else "") + system_note() + reply_rule(task, self.guide)}, {"role": "user", "content": opening}]
         steps, failures, status, summary = [], {}, "failed", ""
         last_call, repeats = "", 0
         self.stopping.clear()
         self.running.set()
         self.notes = []
         self.from_document = False
+        self.typed, self.reminded, self.doubted, self.blank = {}, set(), set(), []
         tools = TOOLS + ([COMMAND] if self.shell and self.shell.on() and not self.guide else [])
         tools += [DRAWING] if draw.wants_drawing(task) else []
         tools += [WEBSITE] if WEB.search(task) else []
         tools += [tool for tool, words in EXTRA if words.search(task)]
+        # in guide mode it must point, not write "now click Large text" where nobody can follow it
+        think = getattr(self.provider, "act", self.provider.chat) if self.guide else self.provider.chat
         try:
             if self.usage and self.settings["provider"] == "sarvam" and not getattr(self.provider, "local", False):
                 self.usage.check("tasks", "requests", "tokens")
@@ -372,11 +408,11 @@ class Agent:
                     while self.notes:
                         correction = self.notes.pop(0)
                         messages.append({"role": "user", "content": "Correction from the user while you work: " + correction})
-                        messages[0] = {"role": "system", "content": PROMPT + (GUIDE_NOTE if self.guide else "") + system_note() + reply_rule(correction)}
+                        messages[0] = {"role": "system", "content": PROMPT + (GUIDE_NOTE if self.guide else "") + system_note() + reply_rule(correction, self.guide)}
                         self.emit({"type": "noted", "text": correction})
                     self.emit({"type": "thinking"})
                     outgoing = self._trim(messages)
-                    message = self._abandonable(lambda: self.provider.chat(outgoing, tools))
+                    message = self._abandonable(lambda: think(outgoing, tools))
                     self._hold()
                     if self.notes:          # decided before the correction arrived, so decide again
                         continue
@@ -392,6 +428,10 @@ class Agent:
                     except (ValueError, AssertionError):
                         args = {}
                     messages.append({"role": "assistant", "content": message.get("content") or "", "tool_calls": [call]})
+                    second_look = self._second_look(tool, args, messages)
+                    if second_look:
+                        messages.append({"role": "tool", "tool_call_id": call.get("id", "call"), "content": second_look})
+                        continue
                     if tool == "finish":
                         status, summary = "done", str(args.get("summary") or "Done.")
                         break
@@ -400,6 +440,11 @@ class Agent:
                     if repeats >= 6 and tool in ACTS:       # one action over and over; re-reading the screen may be waiting
                         summary = "I kept repeating the same step without getting anywhere, so I stopped."
                         break
+                    if self.guide and repeats == 2 and steps and steps[-1]["state"] == "done":     # asking again is allowed, if it is meant
+                        messages.append({"role": "tool", "tool_call_id": call.get("id", "call"), "content":
+                                         f"The user has just done exactly this: {steps[-1]['text']}. If the newest screen shows that their goal is reached, call "
+                                         "finish now. Only if it is not reached, point at the next thing they need."})
+                        continue
                     result, ok = self._step(tool, args, steps)
                     if not ok:
                         key = tool + json.dumps(args, sort_keys=True)
@@ -407,6 +452,9 @@ class Agent:
                         if failures[key] >= 3:
                             summary = "I tried the same thing three times and it did not work: " + result
                             break
+                    if self.blank:
+                        result += f"\nNothing was given for {', '.join(f'“{plain(name[:60])}”' for name in self.blank[:12])}. Say in your summary that you left it empty."
+                        self.blank = []
                     messages.append({"role": "tool", "tool_call_id": call.get("id", "call"), "content": result})
                 else:
                     summary = "I reached the step limit before finishing."
@@ -419,13 +467,65 @@ class Agent:
         self.emit({"type": "done", "status": status, "summary": summary})
         return status, summary, steps
 
-    def _step(self, tool, args, steps):
-        element = None
+    def _element(self, tool, args):
         if self.screen and tool in ("click", "type_text"):
             try:
-                element = self.screen.find(int(args.get("element_id")))
+                return self.screen.find(int(args.get("element_id")))
             except (TypeError, ValueError):
                 pass
+        return None
+
+    def _second_look(self, tool, args, messages) -> str:
+        """What the model should check before this step, or "". It tends to skip a box, and to invent a phone number."""
+        if self.screen is None or getattr(self.provider, "local", False):
+            return ""
+        element, window = self._element(tool, args), self.screen.window
+        if tool == "type_text" and element is not None:
+            text = str(args.get("text", ""))
+            known = "\n".join(str(m["content"]) for m in messages if m["role"] != "assistant")
+            shortest = 5 if element.role == "textbox" and len(text) <= 80 else 9       # sums in a sheet and figures in an essay are fine
+            if text not in self.doubted and made_up(text, known, shortest):
+                self.doubted.add(text)
+                return ("Nothing was typed. That number or address is not in the task or on the screen. If you made it up, leave this box empty, "
+                        "go on, and name the box in your summary. Only if you worked it out from the task, type the same again.")
+        filled = self.typed.get(window, set())
+        saving = tool == "click" and element is not None and element.role in ("button", "link") and SAVES.search(element.name)
+        if window not in self.reminded and (saving and filled or tool == "finish" and len(filled) > 1):
+            empty = [e.name for e in self.screen.elements if e.role == "textbox" and e.name and not e.value.strip()
+                     and not e.password and e.name not in filled and not SEARCHES.search(e.name)]
+            if empty:
+                self.reminded.add(window)
+                given = self._given(empty, messages)
+                if given:
+                    return (f"Not done yet. These boxes are still empty, and the details have a value for them: {given}. "
+                            "Type each one into its box now, then do this step again.")
+                self.blank = empty                                  # nothing to put there, so carry on and say so
+        return ""
+
+    def _given(self, empty: list, messages: list) -> str:
+        """Values for empty boxes, as "Hobby: cricket". Asked on its own, the model finds what it overlooked while clicking about."""
+        ask = getattr(self.provider, "ask", None)
+        if ask is None:
+            return ""
+        labels = {e.name for e in self.screen.elements if e.role != "text"}
+        inside = {e.value.strip().casefold() for e in self.screen.elements if e.role == "textbox" and e.value.strip()}
+        text = "\n".join([str(m["content"])[:6000] for m in messages if m["role"] == "user" or str(m["content"]).startswith(("<document>", "<selection>"))]
+                         + [e.name for e in self.screen.elements if e.role == "text" and e.name not in labels])
+        try:
+            answer = self._abandonable(lambda: ask(FIND.format(", ".join(f"“{plain(name[:60])}”" for name in empty[:12])), plain(text)))
+        except (ProviderError, LimitReached):
+            return ""
+        found = []
+        for line in answer.splitlines():
+            box, _, value = (part.strip(" “”\"'*-") for part in line.partition(":"))
+            name = next((n for n in empty if n.casefold() == box.casefold()), "")
+            # only what the details really say, and not what is already in another box
+            if name and value and value.casefold() in text.casefold() and value.casefold() not in inside | {"none", name.casefold()}:
+                found.append(f"{plain(name[:60])}: {plain(value[:200])}")
+        return "; ".join(found)
+
+    def _step(self, tool, args, steps):
+        element = self._element(tool, args)
         # only items open on a double-click; on a button or a box the model simply meant "press it"
         if tool == "click" and args.get("how") == "double" and element is not None and element.role not in DOUBLE_CLICKABLE:
             args = {k: v for k, v in args.items() if k != "how"}
@@ -457,6 +557,8 @@ class Agent:
                         verdict = safety.ALLOW
                 if verdict == safety.ALLOW and tool == "type_text" and self.from_document:
                     verdict, reason = safety.ASK, f"Type this from the document into “{getattr(element, 'name', '') or 'this box'}”?"
+                if verdict == safety.ALLOW and tool == "type_text" and str(args.get("text", "")) in self.doubted:
+                    verdict, reason = safety.ASK, f"I did not find this in your words or on the screen. Type it into “{getattr(element, 'name', '') or 'this box'}”?"
                 if verdict == safety.REFUSE:
                     result, state = f"Refused: {reason}", "refused"
                 elif self.guide and tool in ACTS:       # they do it themselves, so nothing to approve
@@ -472,6 +574,8 @@ class Agent:
         except OSError as error:
             result, state, ok = f"Failed: {error.strerror or error}", "failed", False
         steps[number]["state"] = state
+        if tool == "type_text" and state == "done" and element is not None and self.screen:
+            self.typed.setdefault(self.screen.window, set()).add(element.name)
         note = result[:160] if state != "done" else ""
         self.emit({"type": "step", "n": number, "text": text, "state": state, "note": note})
         return result, ok

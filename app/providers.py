@@ -68,8 +68,12 @@ class Provider:
             self.usage.add(requests=1, tokens=int((data.get("usage") or {}).get("total_tokens") or 0))
         return data
 
-    def chat(self, messages: list, tools: list) -> dict:
-        body = {"model": self.model, "messages": messages, "tools": tools, "tool_choice": "auto",
+    def act(self, messages: list, tools: list) -> dict:
+        """Like chat, but the answer is always a tool call. Other providers may not know how, so only Sarvam is asked to."""
+        return self.chat(messages, tools, "required" if self.kind == "sarvam" else "auto")
+
+    def chat(self, messages: list, tools: list, choice: str = "auto") -> dict:
+        body = {"model": self.model, "messages": messages, "tools": tools, "tool_choice": choice,
                 "max_tokens": 2048, "temperature": 0.2}
         if self.kind == "sarvam":
             body.update(parallel_tool_calls=False)

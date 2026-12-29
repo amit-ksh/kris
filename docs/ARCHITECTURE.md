@@ -72,6 +72,11 @@ The model is told the operating system, the date and which shortcut key to use.
 
 **Progress notes.** Each action call carries a few words on what is done and what it adds. Without them the model took a half-finished result for a mistake and undid it: on a five-press Calculator sum, the reasoning model managed about 2 in 6, the conversational model with notes about 8 in 10. Multi-step work is still not fully reliable.
 
+**Forms.** Before Save, or finishing after filling two or more boxes, any box still empty is asked about once, on its own: does the task or the text on screen
+have a value for it? Only a value that is really in that text is accepted. A box with nothing to go in it stays empty and the summary says so. A long number or
+an email address that is in neither your words nor the screen is sent back to the model, and typed only if you approve it: with no phone number given, the model
+used to make one up.
+
 **Memory.** The previous task, what was done and its result are passed to the next task as data (`<earlier>`), for 30 minutes, held in memory only and cleared on sign-out.
 
 **Clicks.** One click on a list, tree or grid item selects it. Double-click and right-click use a real mouse; a right-click keeps the window in front until the menu is used. Menus and dialogs the window opens are read as part of it.
@@ -159,7 +164,8 @@ your approval, and so does each thing typed afterwards.
 ## Routines and schedules
 
 A routine is a saved task run by name. "every Friday at 6pm ..." or "remind me in 20 minutes ..." is confirmed
-before it is saved. Schedules run only while Kris runs; a run more than five minutes late is reported, not run. A
+before it is saved. Times may be in words, in English or Hindi ("at half past six in the evening", "शाम साढ़े छह बजे"); if none was understood the
+card says that you gave no exact time. Schedules run only while Kris runs; a run more than five minutes late is reported, not run. A
 scheduled task starts with **no window selected**, so it cannot act on whatever you have open, and its approvals
 wait 30 minutes.
 
