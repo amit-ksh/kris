@@ -12,6 +12,17 @@ if(saved==="day")setMode("day");
 const seen=new IntersectionObserver(list=>list.forEach(e=>{if(e.isIntersecting){e.target.classList.add("in");seen.unobserve(e.target)}}),{rootMargin:"0px 0px -10% 0px"});
 document.querySelectorAll(".reveal").forEach((el,i)=>{el.style.transitionDelay=(i%3)*90+"ms";seen.observe(el)});
 
+/* the demo loads YouTube only when somebody presses play; without scripts it is a plain link */
+$("watch").onclick=e=>{
+  if(e.ctrlKey||e.metaKey||e.shiftKey)return;
+  e.preventDefault();
+  const box=document.createElement("div"),film=document.createElement("iframe");
+  box.className="watch";film.title="Kris demo";film.allow="autoplay; encrypted-media; picture-in-picture; fullscreen";film.allowFullscreen=true;
+  film.referrerPolicy="strict-origin-when-cross-origin";
+  film.src=`https://www.youtube-nocookie.com/embed/${e.currentTarget.dataset.video}?autoplay=1&rel=0&playsinline=1`;
+  box.append(film);e.currentTarget.replaceWith(box);film.focus();
+};
+
 /* Kris's pointer in the illustration is one of the feathers, held by its eye */
 const pointer=$("pointer"),px=pointer.getContext("2d");
 if(window.krisFeather){px.translate(10,10);px.rotate(-.55);px.drawImage(window.krisFeather,210-236*.3,-236*.3,420*.3,900*.3,-63,-4,420*.3,900*.3);

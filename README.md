@@ -4,7 +4,7 @@ A desktop assistant for Windows and macOS. Say a task in Hindi, English or both,
 
 Built with Sarvam AI for the Sarvam Year-End Hackathon, track: Stop Procrastinating.
 
-**Website:** https://amit-ksh.github.io/kris/  ·  **Demo:** [15-second video](docs/demo.mp4)
+**Website:** https://amit-ksh.github.io/kris/  ·  **Demo:** [3-minute video on YouTube](https://youtu.be/ySX53C8P8D8), in five Indian languages with English subtitles
 
 ## Download
 
