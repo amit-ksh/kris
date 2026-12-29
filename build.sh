@@ -9,6 +9,7 @@ cd "$(dirname "$0")" || exit 1
 plist=dist/Kris.app/Contents/Info.plist
 plutil -replace NSMicrophoneUsageDescription -string "Kris listens only while you dictate a task." "$plist"
 plutil -replace NSAppleEventsUsageDescription -string "Kris controls apps to do the tasks you ask for." "$plist"
+plutil -replace LSMinimumSystemVersion -string "14.0" "$plist"        # an older Mac says so instead of failing to open
 codesign --force --deep --sign - dist/Kris.app || exit 1
 
 # the usual Mac installer: open it, then drag Kris onto Applications
