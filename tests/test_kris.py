@@ -889,6 +889,9 @@ class ProvidersAndLimits(unittest.TestCase):
     def test_language_guess(self):
         self.assertEqual(voice.language_of("हो गया"), "hi-IN")
         self.assertEqual(voice.language_of("Ho gaya, 8 files"), "hi-IN")
+        for text, code in (("हो गया।", "hi-IN"), ("সেভ করো।", "bn-IN"), ("ਭੇਜ ਦਿਓ।", "pa-IN"), ("ପଠାନ୍ତୁ।", "od-IN")):
+            self.assertEqual(voice.language_of(text), code)         # they share the full stop ।
+            self.assertIn(voice.NAMES[code], voice.reply_rule(text))
         self.assertEqual(voice.language_of("Done. Eight files."), "en-IN")
 
 if __name__ == "__main__":

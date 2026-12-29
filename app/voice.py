@@ -112,7 +112,8 @@ def transcribe(key: str, audio: bytes, post=requests.post) -> tuple:
     data = reply.json()
     return (data.get("transcript") or "").strip(), data.get("language_code") or ""
 
-SCRIPTS = [("ऀ-ॿ", "hi-IN"), ("ঀ-৿", "bn-IN"), ("਀-੿", "pa-IN"), ("઀-૿", "gu-IN"),
+# Hindi's range leaves out the full stops । and ॥: Bengali, Punjabi and Odia end their sentences with them too
+SCRIPTS = [("ऀ-ॣ०-ॿ", "hi-IN"), ("ঀ-৿", "bn-IN"), ("਀-੿", "pa-IN"), ("઀-૿", "gu-IN"),
            ("଀-୿", "od-IN"), ("஀-௿", "ta-IN"), ("ఀ-౿", "te-IN"), ("ಀ-೿", "kn-IN"), ("ഀ-ൿ", "ml-IN")]
 HINGLISH = re.compile(r"\b(hai|hain|hoon|gaya|gayi|kar|karo|kardo|karna|diya|nahi|nahin|mein|aur|kiya|raha|rahi|theek|kya|kyun|kaise|mera|meri|mere|"
                       r"mujhe|yeh|isko|usko|iska|wala|wali|bhejo|kholo|banao|dikhao|likho|likh|bharo|hatao|batao|chahiye|abhi|aaj)\b", re.I)
