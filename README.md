@@ -1,10 +1,14 @@
 # Kris
 
-A desktop assistant for Windows and macOS. Say a task in Hindi, English or both, and it does it on your computer while you watch.
+### [Visit the website: amit-ksh.github.io/kris](https://amit-ksh.github.io/kris/)
+
+See what Kris does, watch the demo and download it there.
+
+An assistant for Windows, with early previews for macOS and Android. Say a task in your own language, and it does it on your computer or phone while you watch.
 
 Built with Sarvam AI for the Sarvam Year-End Hackathon, track: Stop Procrastinating.
 
-**Website:** https://amit-ksh.github.io/kris/  ·  **Demo:** [3-minute video on YouTube](https://youtu.be/ySX53C8P8D8), in five Indian languages with English subtitles
+**Demo:** [3-minute video on YouTube](https://youtu.be/ySX53C8P8D8), in five Indian languages with English subtitles
 
 ## Download
 
@@ -14,6 +18,8 @@ Uninstall it from Windows Settings, Apps. That keeps your settings and history i
 
 **macOS 14 and newer, Apple silicon (early preview):** get [`Kris-macos.dmg`](https://github.com/amit-ksh/kris/releases/latest/download/Kris-macos.dmg), open it and drag Kris into Applications.
 It is not notarised by Apple, so macOS stops it the first time: open System Settings, Privacy & Security, and choose Open Anyway, only if you got it from the Releases page. Then allow Accessibility, Screen Recording and Microphone. **Nobody has used it on their own Mac yet.**
+
+**Android 8 and newer (early preview):** get [`Kris-android.apk`](https://github.com/amit-ksh/kris/releases/latest/download/Kris-android.apk). It has been tried on one phone, a Moto G32, and is signed with a debug key. [More about the Android app](android/README.md).
 
 ## Start from source (Windows)
 
