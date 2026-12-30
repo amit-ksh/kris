@@ -105,7 +105,8 @@ public final class Core {
         return flat.length() > 120 ? flat.substring(0, 120) : flat;
     }
 
-    private static final Pattern LABELLED = words("([\\p{L}_]*(?:pass(?:word|code|wd|phrase)?|pwd|secret|token|api[_ -]?key|\\botp|\\bpin|\\bcvv|पासवर्ड|ओटीपी)\\b\\s*(?:is\\b|[:=-])+\\s*)(\\S+)"),
+    // the end of the word is spelled out: from Java 19 on, \b no longer sees Hindi letters
+    private static final Pattern LABELLED = words("([\\p{L}_]*(?:pass(?:word|code|wd|phrase)?|pwd|secret|token|api[_ -]?key|\\botp|\\bpin|\\bcvv|पासवर्ड|ओटीपी)(?![\\p{L}\\p{M}\\p{N}_])\\s*(?:is\\b|[:=-])+\\s*)(\\S+)"),
             CODE = words("\\b\\d{4,8}\\b(?=.{0,40}\\b(otp|code|pin|passcode)\\b)|(?<=\\b(otp|code|pin|passcode)\\b.{0,25})\\b\\d{4,8}\\b"), WORD = Pattern.compile("\\S+");
 
     /** Passwords and codes written in ordinary text, such as a chat, are blanked before anything leaves the phone. */
