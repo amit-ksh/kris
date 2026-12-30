@@ -8,7 +8,9 @@ An assistant for Windows, with early previews for macOS and Android. Say a task 
 
 Built with Sarvam AI for the Sarvam Year-End Hackathon, track: Stop Procrastinating.
 
-**Demo:** [3-minute video on YouTube](https://youtu.be/ySX53C8P8D8), in five Indian languages with English subtitles
+[![Watch the Kris film on YouTube](design/demo-poster.jpg)](https://youtu.be/Qfo3YfRvG-o)
+
+**[Watch the 5-minute film on YouTube](https://youtu.be/Qfo3YfRvG-o)**: ten Indian languages, three tasks at once, your PC run from your phone, and Kris on Android. With English subtitles.
 
 ## Download
 
