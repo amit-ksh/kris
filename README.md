@@ -60,7 +60,7 @@ Try: “Downloads folder ki files ko type ke hisaab se folders mein rakho”.
 - Save routines, set reminders and schedule tasks ("every Friday at 6pm ...").
 - Run up to three tasks at once with clones, each with its own feather; more wait in a queue.
 - Control it from your phone over your own network, if you switch that on.
-- An [Android app](android/README.md) with Show me mode (not yet tried on a phone).
+- An [Android app](android/README.md) that does a task on the phone or shows you how (early preview, tried on one phone).
 - Select text in any app and tap the shortcut: translate (11 languages), explain or summarise it, then copy, hear or replace it.
 - Takes corrections while it works, keeps a history of what it did, and notifies you if you hid it.
 - Can run developer commands (git, Python, npm and the like) if you switch that on; destructive and system commands are refused.

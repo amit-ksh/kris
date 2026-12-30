@@ -17,6 +17,7 @@ import java.nio.ByteOrder;
 final class Voice {
     private static final int RATE = 16000, LIMIT = RATE * 2 * 20;
     private volatile boolean recording;
+    volatile float level;                      // how loud you are, 0 to 1
     private Thread thread;
     private final ByteArrayOutputStream sound = new ByteArrayOutputStream();
     private static MediaPlayer player;
@@ -33,8 +34,16 @@ final class Voice {
             byte[] part = new byte[size];
             while (recording && sound.size() < LIMIT) {
                 int n = mic.read(part, 0, part.length);
-                if (n > 0) sound.write(part, 0, n);
+                if (n <= 0) continue;
+                sound.write(part, 0, n);
+                double sum = 0;
+                for (int i = 0; i + 1 < n; i += 2) {
+                    int s = (short) ((part[i] & 0xff) | (part[i + 1] << 8));
+                    sum += s * s;
+                }
+                level = (float) Math.min(1, Math.sqrt(sum / (n / 2.0)) / 2500);
             }
+            level = 0;
             mic.stop();
             mic.release();
         });

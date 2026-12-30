@@ -54,7 +54,7 @@ flowchart LR
 | `app/routines.py` | Saved routines, reminders and scheduled tasks |
 | `app/crew.py` | Clones, the queue and the task board |
 | `app/remote.py`, `app/ui/phone/` | The phone remote |
-| `android/` | Show me mode as an Android app |
+| `android/` | The Android app: Do it and Show me how |
 | `app/demo.py` | Scripted model over a throwaway folder |
 | `app/secrets.py`, `config.py`, `usage.py`, `history.py` | Keys, settings, daily limits, history |
 
@@ -197,8 +197,12 @@ asks, allow Kris on private networks only.
 
 ## Android
 
-`android/` is Show me mode only: it reads the screen, points and speaks; it has no code that taps or types. See
-[android/README.md](../android/README.md). It has not been run on a phone.
+`android/` has two modes. Do it opens apps, taps and types through an accessibility service; Show me how only points and
+speaks. `Core.java` holds the rules and has no Android code, so it is tested on a computer: what is off limits, what
+asks first, what is blanked, and the conversation with the model. A separate question, "has each part happened?", decides
+when a task is done, because with tools in hand the model tends to carry on. `KrisService.java` reads and acts,
+`Stage.java`, `Feather.java` and `Island.java` draw. See [android/README.md](../android/README.md). It has been tried on
+one phone, a Moto G32 with Android 13.
 
 ## Release
 
